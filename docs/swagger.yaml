@@ -1,0 +1,178 @@
+basePath: /
+definitions:
+  params.AppConfigItem:
+    properties:
+      description:
+        type: string
+      key:
+        type: string
+      value:
+        type: string
+    type: object
+  params.AppConfigResponse:
+    properties:
+      key:
+        type: string
+      value:
+        type: string
+    type: object
+  params.HealthChecks:
+    properties:
+      database:
+        type: string
+      pool:
+        $ref: '#/definitions/params.PoolStats'
+    type: object
+  params.HealthResponse:
+    properties:
+      checks:
+        $ref: '#/definitions/params.HealthChecks'
+      status:
+        $ref: '#/definitions/params.HealthStatus'
+      timestamp:
+        type: string
+      version:
+        type: string
+    type: object
+  params.HealthStatus:
+    enum:
+    - ok
+    - degraded
+    type: string
+    x-enum-varnames:
+    - HEALTH_STATUS_OK
+    - HEALTH_STATUS_DEGRADED
+  params.ListAppConfigsResponse:
+    properties:
+      configs:
+        items:
+          $ref: '#/definitions/params.AppConfigItem'
+        type: array
+    type: object
+  params.LivenessResponse:
+    properties:
+      status:
+        $ref: '#/definitions/params.HealthStatus'
+      timestamp:
+        type: string
+      version:
+        type: string
+    type: object
+  params.PoolStats:
+    properties:
+      acquiredConns:
+        type: integer
+      constructingConns:
+        type: integer
+      idleConns:
+        type: integer
+      maxConns:
+        type: integer
+      totalConns:
+        type: integer
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: Crypto payment rail backend — deposit address generation, webhook handling,
+    internal ledger.
+  title: stableBridge API
+  version: 0.1.0
+paths:
+  /configs:
+    get:
+      description: Returns every key/value config entry stored in the database.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/params.ListAppConfigsResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List all config entries
+      tags:
+      - config
+  /configs/{key}:
+    get:
+      description: Returns the value for a single config key. Returns 404 when the
+        key does not exist.
+      parameters:
+      - description: Config key (e.g. WEBHOOK_PROCESSOR_INTERVAL_SECS)
+        in: path
+        name: key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/params.AppConfigResponse'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get config by key
+      tags:
+      - config
+  /health:
+    get:
+      description: Returns OK while the process is alive. Does not probe any dependency.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/params.LivenessResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Liveness check
+      tags:
+      - health
+  /health/live:
+    get:
+      description: Probes all dependencies (DB). Returns 503 when any probe fails.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/params.HealthResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/params.HealthResponse'
+      summary: Readiness check
+      tags:
+      - health
+schemes:
+- http
+- https
+swagger: "2.0"
