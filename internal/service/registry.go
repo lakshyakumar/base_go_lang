@@ -63,6 +63,20 @@ func (r *ServiceRegistry) newService(serviceID string) interface{} {
 		return NewHealthService(repository.NewHealthRepo(r.DB), r.Config.Version)
 	case APP_CONFIG_SERVICE:
 		return NewAppConfigService(repository.NewAppConfigRepo(r.DB))
+	case USER_SERVICE:
+		return NewUserService(repository.NewUserRepo(r.DB), repository.NewUserTokenRepo(r.DB))
+	case USER_TOKEN_SERVICE:
+		return NewUserTokenService(repository.NewUserTokenRepo(r.DB))
+	case REFRESH_TOKEN_SERVICE:
+		return NewRefreshTokenService(repository.NewRefreshTokenRepo(r.DB))
+	case AUTH_SERVICE:
+		return NewAuthService(
+			repository.NewUserRepo(r.DB),
+			repository.NewRefreshTokenRepo(r.DB),
+			config.MustJWTSecret(),
+			r.Config.AccessTokenExpiryMinutes,
+			r.Config.RefreshTokenExpiryMinutes,
+		)
 	default:
 		panic("ServiceRegistry.newService: unknown service: " + serviceID)
 	}

@@ -13,7 +13,13 @@ import (
 
 // NewRouter assembles the application HTTP router and mounts all domain routes.
 // Swagger UI is only mounted when env is not "production" or "prod".
-func NewRouter(healthHandler *handlers.HealthHandler, appConfigHandler *handlers.AppConfigHandler, env string) http.Handler {
+func NewRouter(
+	healthHandler *handlers.HealthHandler,
+	appConfigHandler *handlers.AppConfigHandler,
+	userHandler *handlers.UserHandler,
+	authHandler *handlers.AuthHandler,
+	env string,
+) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
@@ -31,6 +37,8 @@ func NewRouter(healthHandler *handlers.HealthHandler, appConfigHandler *handlers
 
 	registerHealthRoutes(r, healthHandler)
 	registerAppConfigRoutes(r, appConfigHandler)
+	registerUserRoutes(r, userHandler)
+	registerAuthRoutes(r, authHandler, userHandler)
 
 	// Swagger UI — only available in non-production environments.
 	// Set ENV=production or ENV=prod to disable.

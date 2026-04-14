@@ -19,3 +19,13 @@ func (r *Registry) GetHealthHandler() *handlers.HealthHandler {
 func (r *Registry) GetAppConfigHandler() *handlers.AppConfigHandler {
 	return r.appConfigHandler
 }
+
+// GetUserHandler returns the initialised UserHandler.
+func (r *Registry) GetUserHandler() *handlers.UserHandler {
+	return r.userHandler
+}
+
+// GetAuthHandler returns the initialised AuthHandler.
+func (r *Registry) GetAuthHandler() *handlers.AuthHandler {
+	return r.authHandler
+}

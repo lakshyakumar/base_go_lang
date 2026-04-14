@@ -9,3 +9,23 @@ func (r *ServiceRegistry) GetHealthService() HealthService {
 func (r *ServiceRegistry) GetAppConfigService() AppConfigService {
 	return r.GetService(APP_CONFIG_SERVICE).(AppConfigService)
 }
+
+// GetUserService returns the initialised UserService.
+func (r *ServiceRegistry) GetUserService() UserService {
+	return r.GetService(USER_SERVICE).(UserService)
+}
+
+// GetUserTokenService returns the initialised UserTokenService.
+func (r *ServiceRegistry) GetUserTokenService() UserTokenService {
+	return r.GetService(USER_TOKEN_SERVICE).(UserTokenService)
+}
+
+// GetRefreshTokenService returns the initialised RefreshTokenService.
+func (r *ServiceRegistry) GetRefreshTokenService() RefreshTokenService {
+	return r.GetService(REFRESH_TOKEN_SERVICE).(RefreshTokenService)
+}
+
+// GetAuthService returns the initialised AuthService.
+func (r *ServiceRegistry) GetAuthService() AuthService {
+	return r.GetService(AUTH_SERVICE).(AuthService)
+}

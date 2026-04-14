@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"embed"
 	"fmt"
 	"time"
 
@@ -14,10 +13,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
-)
 
-//go:embed migrations/*.sql
-var migrationsFS embed.FS
+	// Register Go-based migrations via init().
+	_ "github.com/base_go_lang/backend/internal/database/migrations"
+)
 
 const (
 	maxConnectDuration = 30 * time.Second
@@ -96,8 +95,8 @@ func NewPool(cfg *config.Config) (*pgxpool.Pool, error) {
 	return nil, fmt.Errorf("database.NewPool: could not connect after %s: %w", maxConnectDuration, connectErr)
 }
 
-// RunMigrations runs all pending SQL migrations from internal/database/migrations/.
-// Migration files must follow the naming convention: YYYYMMDDHHMM_description.sql
+// RunMigrations runs all pending Go migrations registered in internal/database/migrations/.
+// Migration files follow the naming convention: YYYYMMDDHHMM_description.go
 func RunMigrations(pool *pgxpool.Pool) error {
 	db, err := openStdlib(pool)
 	if err != nil {
@@ -105,7 +104,6 @@ func RunMigrations(pool *pgxpool.Pool) error {
 	}
 	defer db.Close()
 
-	goose.SetBaseFS(migrationsFS)
 	goose.SetLogger(goose.NopLogger())
 
 	if err := goose.SetDialect("postgres"); err != nil {
@@ -113,7 +111,7 @@ func RunMigrations(pool *pgxpool.Pool) error {
 		return fmt.Errorf("database.RunMigrations: set dialect: %w", err)
 	}
 
-	if err := goose.Up(db, "migrations"); err != nil {
+	if err := goose.Up(db, "."); err != nil {
 		logger.Log.Errorf("database.RunMigrations: %v", err)
 		return fmt.Errorf("database.RunMigrations: %w", err)
 	}

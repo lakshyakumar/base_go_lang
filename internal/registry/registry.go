@@ -20,6 +20,8 @@ type Registry struct {
 	Services         *service.ServiceRegistry
 	healthHandler    *handlers.HealthHandler
 	appConfigHandler *handlers.AppConfigHandler
+	userHandler      *handlers.UserHandler
+	authHandler      *handlers.AuthHandler
 }
 
 // New wires the full dependency graph from an already-open connection pool.
@@ -27,6 +29,8 @@ func New(cfg *config.Config, pool *pgxpool.Pool) *Registry {
 	svcRegistry := service.NewServiceRegistry(pool, cfg)
 	healthHandler := handlers.NewHealthHandler(svcRegistry.GetHealthService())
 	appConfigHandler := handlers.NewAppConfigHandler(svcRegistry.GetAppConfigService())
+	userHandler := handlers.NewUserHandler(svcRegistry.GetUserService())
+	authHandler := handlers.NewAuthHandler(svcRegistry.GetAuthService())
 
 	logger.Log.Infof("registry.New: registry initialised")
 
@@ -35,6 +39,8 @@ func New(cfg *config.Config, pool *pgxpool.Pool) *Registry {
 		Services:         svcRegistry,
 		healthHandler:    healthHandler,
 		appConfigHandler: appConfigHandler,
+		userHandler:      userHandler,
+		authHandler:      authHandler,
 	}
 }
 

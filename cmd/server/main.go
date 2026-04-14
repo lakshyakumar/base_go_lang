@@ -77,7 +77,7 @@ func main() {
 }
 
 func startServer(cfg *config.Config, reg *registry.Registry) {
-	r := api.NewRouter(reg.GetHealthHandler(), reg.GetAppConfigHandler(), cfg.Env)
+	r := api.NewRouter(reg.GetHealthHandler(), reg.GetAppConfigHandler(), reg.GetUserHandler(), reg.GetAuthHandler(), cfg.Env)
 
 	httpServer := &http.Server{
 		Addr:         ":" + cfg.Port,

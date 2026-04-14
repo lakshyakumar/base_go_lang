@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/base_go_lang/backend/pkg/logger"
@@ -55,6 +56,16 @@ type Config struct {
 	// WEBHOOK_PROCESSOR_INTERVAL_SECS: poll interval for the webhook processor.
 	WebhookProcessorIntervalSecs int `env:"WEBHOOK_PROCESSOR_INTERVAL_SECS" envDefault:"10"`
 
+	// ── Auth ──────────────────────────────────────────────────────────────────
+	// JWT_SECRET is intentionally absent from this struct — it is a secret and
+	// must never be stored in a serialisable value or logged.
+	// Use MustJWTSecret() to read it; it panics at startup if the variable is unset.
+	//
+	// ACCESS_TOKEN_EXPIRY_MINUTES: lifetime of a signed access token (default 1 hour).
+	AccessTokenExpiryMinutes int `env:"ACCESS_TOKEN_EXPIRY_MINUTES" envDefault:"60"`
+	// REFRESH_TOKEN_EXPIRY_MINUTES: lifetime of a refresh token (default 7 days).
+	RefreshTokenExpiryMinutes int `env:"REFRESH_TOKEN_EXPIRY_MINUTES" envDefault:"10080"`
+
 	// ── TLS ───────────────────────────────────────────────────────────────────
 	// SSL_CERT_PATH: directory containing fullchain.pem and privkey.pem.
 	// When set, an HTTPS server is started on port 8443 alongside HTTP.
@@ -63,6 +74,17 @@ type Config struct {
 	// ── Observability ─────────────────────────────────────────────────────────
 	// SENTRY_DSN: when set, Error/Fatal/Panic entries are forwarded to Sentry.
 	SentryDSN string `env:"SENTRY_DSN"`
+}
+
+// MustJWTSecret reads JWT_SECRET from the environment and panics if it is unset
+// or empty. Call this once at startup — the returned bytes are passed directly
+// to the auth service and never stored in a struct that could be serialised or logged.
+func MustJWTSecret() []byte {
+	secret := os.Getenv("JWT_SECRET")
+	if secret == "" {
+		panic("JWT_SECRET environment variable is required but not set")
+	}
+	return []byte(secret)
 }
 
 // Load reads the .env file (if present) then parses all environment variables
