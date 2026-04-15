@@ -22,34 +22,37 @@ const refreshTokenCookieName = "refresh_token"
 // for OTP / email verify / password reset), and RefreshTokenService (long-lived
 // session tokens). It does NOT own any repositories directly.
 type authServiceImpl struct {
-	userSvc       UserService
-	userTokenSvc  UserTokenService
-	refreshSvc    RefreshTokenService
-	emailSvc      EmailService
-	jwtSecret     []byte
-	accessExpiry  int // minutes
-	refreshExpiry int // minutes
+	userService       UserService
+	userTokenService  UserTokenService
+	refreshService    RefreshTokenService
+	emailService      EmailService
+	permissionService PermissionService
+	jwtSecret         []byte
+	accessExpiry      int // minutes
+	refreshExpiry     int // minutes
 }
 
 // NewAuthService returns an AuthService.
 // jwtSecret is the raw HMAC-SHA256 signing key — obtain via config.MustJWTSecret().
 func NewAuthService(
-	userSvc UserService,
-	userTokenSvc UserTokenService,
-	refreshSvc RefreshTokenService,
-	emailSvc EmailService,
+	userService UserService,
+	userTokenService UserTokenService,
+	refreshService RefreshTokenService,
+	emailService EmailService,
+	permissionService PermissionService,
 	jwtSecret []byte,
 	accessExpiryMinutes int,
 	refreshExpiryMinutes int,
 ) AuthService {
 	return &authServiceImpl{
-		userSvc:       userSvc,
-		userTokenSvc:  userTokenSvc,
-		refreshSvc:    refreshSvc,
-		emailSvc:      emailSvc,
-		jwtSecret:     jwtSecret,
-		accessExpiry:  accessExpiryMinutes,
-		refreshExpiry: refreshExpiryMinutes,
+		userService:       userService,
+		userTokenService:  userTokenService,
+		refreshService:    refreshService,
+		emailService:      emailService,
+		permissionService: permissionService,
+		jwtSecret:         jwtSecret,
+		accessExpiry:      accessExpiryMinutes,
+		refreshExpiry:     refreshExpiryMinutes,
 	}
 }
 
@@ -62,7 +65,7 @@ func (s *authServiceImpl) Init(_ *ServiceRegistry) {}
 // ── Login (step 1: validate credentials, send OTP) ──────────────────────────
 
 func (s *authServiceImpl) Login(ctx context.Context, req *params.LoginRequest) (*params.LoginOTPResponse, error) {
-	userID, err := s.userSvc.ValidateCredentials(ctx, req.Email, req.Password)
+	userID, err := s.userService.ValidateCredentials(ctx, req.Email, req.Password)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrInvalidPassword):
@@ -76,18 +79,18 @@ func (s *authServiceImpl) Login(ctx context.Context, req *params.LoginRequest) (
 		}
 	}
 
-	otp, err := s.userTokenSvc.CreateOTP(ctx, userID, TokenTypeTwoFAOTP, 5)
+	otp, err := s.userTokenService.CreateOTP(ctx, userID, TokenTypeTwoFAOTP, 5)
 	if err != nil {
 		logger.Log.Errorf("authServiceImpl -> Login: OTP generation failed: %v", err)
 		return nil, fmt.Errorf("authServiceImpl -> Login: %w", err)
 	}
 
-	user, err := s.userSvc.GetUser(ctx, userID.String())
+	user, err := s.userService.GetUser(ctx, userID.String())
 	if err != nil {
 		return nil, fmt.Errorf("authServiceImpl -> Login: %w", err)
 	}
 
-	if err := s.emailSvc.SendLoginOTPEmail(ctx, user.Email, otp); err != nil {
+	if err := s.emailService.SendLoginOTPEmail(ctx, user.Email, otp); err != nil {
 		logger.Log.Errorf("authServiceImpl -> Login: OTP email failed for %s: %v", userID, err)
 		return nil, fmt.Errorf("authServiceImpl -> Login: failed to send OTP: %w", err)
 	}
@@ -101,12 +104,12 @@ func (s *authServiceImpl) Login(ctx context.Context, req *params.LoginRequest) (
 // ── VerifyLoginOTP (step 2: redeem OTP, issue tokens) ───────────────────────
 
 func (s *authServiceImpl) VerifyLoginOTP(ctx context.Context, req *params.VerifyLoginOTPRequest, w http.ResponseWriter, r *http.Request) (*params.LoginResponse, error) {
-	user, err := s.userSvc.GetUserByEmail(ctx, req.Email)
+	user, err := s.userService.GetUserByEmail(ctx, req.Email)
 	if err != nil {
 		return nil, ErrInvalidOTP
 	}
 
-	t, err := s.userTokenSvc.RedeemToken(ctx, req.OTP, TokenTypeTwoFAOTP)
+	t, err := s.userTokenService.RedeemToken(ctx, req.OTP, TokenTypeTwoFAOTP)
 	if err != nil {
 		return nil, ErrInvalidOTP
 	}
@@ -116,7 +119,7 @@ func (s *authServiceImpl) VerifyLoginOTP(ctx context.Context, req *params.Verify
 		return nil, ErrInvalidOTP
 	}
 
-	if err := s.userSvc.RecordSuccessfulLogin(ctx, uid); err != nil {
+	if err := s.userService.RecordSuccessfulLogin(ctx, uid); err != nil {
 		logger.Log.Warnf("authServiceImpl -> VerifyLoginOTP: RecordSuccessfulLogin failed: %v", err)
 	}
 
@@ -131,12 +134,12 @@ func (s *authServiceImpl) Refresh(ctx context.Context, w http.ResponseWriter, r 
 		return nil, ErrRefreshTokenMissing
 	}
 
-	rt, err := s.refreshSvc.GetByRawToken(ctx, cookie.Value)
+	rt, err := s.refreshService.GetByRawToken(ctx, cookie.Value)
 	if err != nil {
 		return nil, ErrInvalidRefreshToken
 	}
 
-	user, err := s.userSvc.GetUser(ctx, rt.UserID.String())
+	user, err := s.userService.GetUser(ctx, rt.UserID.String())
 	if err != nil {
 		return nil, ErrInvalidRefreshToken
 	}
@@ -145,7 +148,7 @@ func (s *authServiceImpl) Refresh(ctx context.Context, w http.ResponseWriter, r 
 	}
 
 	// Rotate: revoke old, issue new in the next call.
-	if err := s.refreshSvc.RevokeToken(ctx, rt.ID); err != nil {
+	if err := s.refreshService.RevokeToken(ctx, rt.ID); err != nil {
 		logger.Log.Errorf("authServiceImpl -> Refresh: revoke old token failed: %v", err)
 		return nil, fmt.Errorf("authServiceImpl -> Refresh: %w", err)
 	}
@@ -163,8 +166,8 @@ func (s *authServiceImpl) Logout(ctx context.Context, w http.ResponseWriter, r *
 		return nil
 	}
 
-	if rt, err := s.refreshSvc.GetByRawToken(ctx, cookie.Value); err == nil {
-		if revokeErr := s.refreshSvc.RevokeToken(ctx, rt.ID); revokeErr != nil {
+	if rt, err := s.refreshService.GetByRawToken(ctx, cookie.Value); err == nil {
+		if revokeErr := s.refreshService.RevokeToken(ctx, rt.ID); revokeErr != nil {
 			logger.Log.Warnf("authServiceImpl -> Logout: revoke failed: %v", revokeErr)
 		}
 	}
@@ -179,7 +182,7 @@ func (s *authServiceImpl) Logout(ctx context.Context, w http.ResponseWriter, r *
 func (s *authServiceImpl) ForgotPassword(ctx context.Context, req *params.ForgotPasswordRequest) (*params.ForgotPasswordResponse, error) {
 	const genericMsg = "if this email is registered, a reset link has been sent"
 
-	user, err := s.userSvc.GetUserByEmail(ctx, req.Email)
+	user, err := s.userService.GetUserByEmail(ctx, req.Email)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
 			logger.Log.Debugf("authServiceImpl -> ForgotPassword: email not found: %s", req.Email)
@@ -194,13 +197,13 @@ func (s *authServiceImpl) ForgotPassword(ctx context.Context, req *params.Forgot
 		return nil, fmt.Errorf("authServiceImpl -> ForgotPassword: %w", err)
 	}
 
-	raw, err := s.userTokenSvc.CreateToken(ctx, uid, TokenTypePasswordReset, 30)
+	raw, err := s.userTokenService.CreateToken(ctx, uid, TokenTypePasswordReset, 30)
 	if err != nil {
 		logger.Log.Warnf("authServiceImpl -> ForgotPassword: token generation failed for %s: %v", user.ID, err)
 		return &params.ForgotPasswordResponse{Message: genericMsg}, nil
 	}
 
-	if err := s.emailSvc.SendPasswordResetEmail(ctx, user.Email, raw); err != nil {
+	if err := s.emailService.SendPasswordResetEmail(ctx, user.Email, raw); err != nil {
 		logger.Log.Warnf("authServiceImpl -> ForgotPassword: email send failed for %s: %v", user.ID, err)
 	}
 
@@ -211,7 +214,7 @@ func (s *authServiceImpl) ForgotPassword(ctx context.Context, req *params.Forgot
 // ── ValidateResetToken ────────────────────────────────────────────────────────
 
 func (s *authServiceImpl) ValidateResetToken(ctx context.Context, rawToken string) error {
-	if _, err := s.userTokenSvc.ValidateToken(ctx, rawToken, TokenTypePasswordReset); err != nil {
+	if _, err := s.userTokenService.ValidateToken(ctx, rawToken, TokenTypePasswordReset); err != nil {
 		return ErrInvalidResetToken
 	}
 	return nil
@@ -220,12 +223,12 @@ func (s *authServiceImpl) ValidateResetToken(ctx context.Context, rawToken strin
 // ── ResetPassword ─────────────────────────────────────────────────────────────
 
 func (s *authServiceImpl) ResetPassword(ctx context.Context, req *params.ResetPasswordRequest) error {
-	t, err := s.userTokenSvc.RedeemToken(ctx, req.Token, TokenTypePasswordReset)
+	t, err := s.userTokenService.RedeemToken(ctx, req.Token, TokenTypePasswordReset)
 	if err != nil {
 		return ErrInvalidResetToken
 	}
 
-	if err := s.userSvc.UpdatePassword(ctx, t.UserID, req.NewPassword); err != nil {
+	if err := s.userService.UpdatePassword(ctx, t.UserID, req.NewPassword); err != nil {
 		logger.Log.Errorf("authServiceImpl -> ResetPassword: password update failed for user %s: %v", t.UserID, err)
 		return fmt.Errorf("authServiceImpl -> ResetPassword: %w", err)
 	}
@@ -242,7 +245,7 @@ func (s *authServiceImpl) ChangePassword(ctx context.Context, userID string, req
 		return repository.ErrUserNotFound
 	}
 
-	if err := s.userSvc.VerifyPassword(ctx, uid, req.CurrentPassword); err != nil {
+	if err := s.userService.VerifyPassword(ctx, uid, req.CurrentPassword); err != nil {
 		if errors.Is(err, ErrInvalidPassword) {
 			return ErrCurrentPasswordIncorrect
 		}
@@ -253,7 +256,7 @@ func (s *authServiceImpl) ChangePassword(ctx context.Context, userID string, req
 		return fmt.Errorf("authServiceImpl -> ChangePassword: %w", err)
 	}
 
-	if err := s.userSvc.UpdatePassword(ctx, uid, req.NewPassword); err != nil {
+	if err := s.userService.UpdatePassword(ctx, uid, req.NewPassword); err != nil {
 		logger.Log.Errorf("authServiceImpl -> ChangePassword: %v", err)
 		return fmt.Errorf("authServiceImpl -> ChangePassword: %w", err)
 	}
@@ -265,12 +268,12 @@ func (s *authServiceImpl) ChangePassword(ctx context.Context, userID string, req
 // ── VerifyEmail ───────────────────────────────────────────────────────────────
 
 func (s *authServiceImpl) VerifyEmail(ctx context.Context, rawToken string) error {
-	t, err := s.userTokenSvc.RedeemToken(ctx, rawToken, TokenTypeEmailVerification)
+	t, err := s.userTokenService.RedeemToken(ctx, rawToken, TokenTypeEmailVerification)
 	if err != nil {
 		return ErrInvalidVerificationToken
 	}
 
-	if err := s.userSvc.MarkEmailVerified(ctx, t.UserID); err != nil {
+	if err := s.userService.MarkEmailVerified(ctx, t.UserID); err != nil {
 		logger.Log.Errorf("authServiceImpl -> VerifyEmail: %v", err)
 		return fmt.Errorf("authServiceImpl -> VerifyEmail: %w", err)
 	}
@@ -283,14 +286,24 @@ func (s *authServiceImpl) VerifyEmail(ctx context.Context, rawToken string) erro
 
 // issueTokenPair signs an access token, creates a refresh token, sets the cookie,
 // and returns the response payload. Shared by Login (step 2) and Refresh.
+//
+// Role slugs are fetched fresh on every call (login + refresh) so disabled
+// roles drop on the next refresh, not just on the next login. This is the
+// "tokens reflect current authority" guarantee.
 func (s *authServiceImpl) issueTokenPair(ctx context.Context, w http.ResponseWriter, r *http.Request, userID uuid.UUID) (*params.LoginResponse, error) {
-	accessToken, err := s.signAccessToken(userID)
+	roles, err := s.permissionService.GetRoleSlugsForUser(ctx, userID)
+	if err != nil {
+		logger.Log.Errorf("authServiceImpl -> issueTokenPair: fetch roles failed: %v", err)
+		return nil, fmt.Errorf("authServiceImpl -> issueTokenPair: %w", err)
+	}
+
+	accessToken, err := s.signAccessToken(userID, roles)
 	if err != nil {
 		logger.Log.Errorf("authServiceImpl -> issueTokenPair: sign access token failed: %v", err)
 		return nil, fmt.Errorf("authServiceImpl -> issueTokenPair: %w", err)
 	}
 
-	rawRT, err := s.refreshSvc.CreateRefreshToken(ctx, userID, s.refreshExpiry, r.Header.Get("User-Agent"), clientIP(r))
+	rawRT, err := s.refreshService.CreateRefreshToken(ctx, userID, s.refreshExpiry, r.Header.Get("User-Agent"), clientIP(r))
 	if err != nil {
 		logger.Log.Errorf("authServiceImpl -> issueTokenPair: issue refresh token failed: %v", err)
 		return nil, fmt.Errorf("authServiceImpl -> issueTokenPair: %w", err)
@@ -303,13 +316,19 @@ func (s *authServiceImpl) issueTokenPair(ctx context.Context, w http.ResponseWri
 	}, nil
 }
 
-func (s *authServiceImpl) signAccessToken(userID uuid.UUID) (string, error) {
+func (s *authServiceImpl) signAccessToken(userID uuid.UUID, roles []string) (string, error) {
 	now := time.Now()
+	if roles == nil {
+		// Always serialise as a JSON array, never null — older clients that
+		// expect [] should not see a missing claim.
+		roles = []string{}
+	}
 	claims := jwt.MapClaims{
-		"sub":  userID.String(),
-		"iat":  now.Unix(),
-		"exp":  now.Add(time.Duration(s.accessExpiry) * time.Minute).Unix(),
-		"type": "access",
+		"sub":   userID.String(),
+		"iat":   now.Unix(),
+		"exp":   now.Add(time.Duration(s.accessExpiry) * time.Minute).Unix(),
+		"type":  "access",
+		"roles": roles,
 	}
 	t := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	signed, err := t.SignedString(s.jwtSecret)

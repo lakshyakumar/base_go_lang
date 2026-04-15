@@ -17,15 +17,37 @@ import (
 
 const bcryptCost = 12
 
+// roleReader is the narrow surface UserService needs from RoleService.
+// Declaring a local interface (instead of importing service.RoleService) keeps
+// the dependency intent obvious and lets tests stub with a small fake.
+type roleReader interface {
+	AssignDefaultRole(ctx context.Context, userID uuid.UUID) error
+	GetRoleSlugsForUser(ctx context.Context, userID uuid.UUID) ([]string, error)
+}
+
 type userServiceImpl struct {
-	repo      repository.UserRepo
-	tokenRepo repository.UserTokenRepo
-	emailSvc  EmailService
+	repo         repository.UserRepo
+	tokenRepo    repository.UserTokenRepo
+	emailService EmailService
+	roleReader   roleReader
 }
 
 // NewUserService returns a UserService backed by the given repositories.
-func NewUserService(repo repository.UserRepo, tokenRepo repository.UserTokenRepo, emailSvc EmailService) UserService {
-	return &userServiceImpl{repo: repo, tokenRepo: tokenRepo, emailSvc: emailSvc}
+// roleReader is used to (a) assign the default role on signup and (b) hydrate
+// enabled role slugs on every GetUser / GetUsers response so callers don't
+// need a second round-trip to display them.
+func NewUserService(
+	repo repository.UserRepo,
+	tokenRepo repository.UserTokenRepo,
+	emailService EmailService,
+	rr roleReader,
+) UserService {
+	return &userServiceImpl{
+		repo:         repo,
+		tokenRepo:    tokenRepo,
+		emailService: emailService,
+		roleReader:   rr,
+	}
 }
 
 // Name satisfies InitializableService.
@@ -41,11 +63,6 @@ func (s *userServiceImpl) CreateUser(ctx context.Context, req *params.CreateUser
 		return nil, fmt.Errorf("userServiceImpl -> CreateUser: %w", err)
 	}
 
-	tz := req.Timezone
-	if tz == "" {
-		tz = "UTC"
-	}
-
 	u := models.User{
 		BaseModel:     models.NewBaseModel(),
 		FirstName:     req.FirstName,
@@ -53,11 +70,8 @@ func (s *userServiceImpl) CreateUser(ctx context.Context, req *params.CreateUser
 		Email:         req.Email,
 		PasswordHash:  string(hash),
 		Status:        "active",
-		Role:          "user",
-		UserType:      req.UserType,
 		EmailStatus:   "unverified",
 		PhoneVerified: false,
-		Timezone:      tz,
 	}
 	if req.Phone != "" {
 		u.Phone = &req.Phone
@@ -79,7 +93,7 @@ func (s *userServiceImpl) CreateUser(ctx context.Context, req *params.CreateUser
 	}
 
 	// Send verification email — if delivery fails, the user must not persist.
-	if err := s.emailSvc.SendEmailVerificationEmail(ctx, u.Email, rawToken); err != nil {
+	if err := s.emailService.SendEmailVerificationEmail(ctx, u.Email, rawToken); err != nil {
 		logger.Log.Errorf("userServiceImpl -> CreateUser: verification email send failed for %s: %v", u.ID, err)
 		// Roll back: remove the user that was just created.
 		if delErr := s.repo.SoftDeleteUser(ctx, u.ID); delErr != nil {
@@ -88,10 +102,20 @@ func (s *userServiceImpl) CreateUser(ctx context.Context, req *params.CreateUser
 		return nil, fmt.Errorf("userServiceImpl -> CreateUser: failed to send verification email: %w", err)
 	}
 
+	// Assign the default "user" role. Same rollback contract as the email step:
+	// if this fails, the half-provisioned account is removed so signup is atomic
+	// from the caller's perspective.
+	if err := s.roleReader.AssignDefaultRole(ctx, u.ID); err != nil {
+		logger.Log.Errorf("userServiceImpl -> CreateUser: default role assignment failed for %s: %v", u.ID, err)
+		if delErr := s.repo.SoftDeleteUser(ctx, u.ID); delErr != nil {
+			logger.Log.Errorf("userServiceImpl -> CreateUser: rollback soft-delete failed for %s: %v", u.ID, delErr)
+		}
+		return nil, fmt.Errorf("userServiceImpl -> CreateUser: failed to assign default role: %w", err)
+	}
+
 	logger.Log.Infof("userServiceImpl -> CreateUser: user %s created", u.ID)
 	return &params.CreateUserResponse{
-		User:              mapUserToResponse(&u),
-		VerificationToken: rawToken,
+		User: mapUserToResponse(&u),
 	}, nil
 }
 
@@ -108,7 +132,7 @@ func (s *userServiceImpl) GetUser(ctx context.Context, id string) (*params.UserR
 		logger.Log.Errorf("userServiceImpl -> GetUser: %v", err)
 		return nil, fmt.Errorf("userServiceImpl -> GetUser: %w", err)
 	}
-	resp := mapUserToResponse(u)
+	resp := s.buildUserResponse(ctx, u)
 	return &resp, nil
 }
 
@@ -120,8 +144,10 @@ func (s *userServiceImpl) GetUsers(ctx context.Context, p params.PaginationCondi
 	}
 
 	items := make([]params.UserResponse, len(users))
-	for i, u := range users {
-		items[i] = mapUserToResponse(&u)
+	for i := range users {
+		// N+1 is acceptable here: GET /users is a low-traffic admin listing
+		// and roles are cheap to fetch (one short query per row).
+		items[i] = s.buildUserResponse(ctx, &users[i])
 	}
 	return &params.GetUsersResponse{
 		Users:  items,
@@ -155,9 +181,6 @@ func (s *userServiceImpl) UpdateUser(ctx context.Context, id string, req *params
 	if req.Phone != "" {
 		u.Phone = &req.Phone
 	}
-	if req.Timezone != "" {
-		u.Timezone = req.Timezone
-	}
 
 	if err := s.repo.UpdateUser(ctx, u); err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
@@ -168,7 +191,7 @@ func (s *userServiceImpl) UpdateUser(ctx context.Context, id string, req *params
 	}
 
 	logger.Log.Infof("userServiceImpl -> UpdateUser: user %s updated", uid)
-	resp := mapUserToResponse(u)
+	resp := s.buildUserResponse(ctx, u)
 	return &resp, nil
 }
 
@@ -199,7 +222,7 @@ func (s *userServiceImpl) GetUserByEmail(ctx context.Context, email string) (*pa
 		logger.Log.Errorf("userServiceImpl -> GetUserByEmail: %v", err)
 		return nil, fmt.Errorf("userServiceImpl -> GetUserByEmail: %w", err)
 	}
-	resp := mapUserToResponse(u)
+	resp := s.buildUserResponse(ctx, u)
 	return &resp, nil
 }
 
@@ -299,7 +322,11 @@ func (s *userServiceImpl) issueVerificationToken(ctx context.Context, userID uui
 	return raw, nil
 }
 
-// mapUserToResponse converts a models.User to a params.UserResponse.
+// mapUserToResponse converts a models.User to a params.UserResponse WITHOUT
+// role hydration. Callers that need roles should use buildUserResponse, which
+// adds the enabled role slug slice. This split exists so request flows that
+// have roles in hand (e.g. a freshly assigned default role) can inject them
+// without a second DB round-trip.
 func mapUserToResponse(u *models.User) params.UserResponse {
 	r := params.UserResponse{
 		ID:                  u.ID.String(),
@@ -307,19 +334,34 @@ func mapUserToResponse(u *models.User) params.UserResponse {
 		LastName:            u.LastName,
 		Email:               u.Email,
 		Status:              u.Status,
-		Role:                u.Role,
-		UserType:            u.UserType,
 		EmailStatus:         u.EmailStatus,
 		Phone:               u.Phone,
 		PhoneVerified:       u.PhoneVerified,
-		Timezone:            u.Timezone,
 		FailedLoginAttempts: u.FailedLoginAttempts,
+		Roles:               []string{}, // default to empty slice so JSON is always an array, never null
 		CreatedAt:           u.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:           u.UpdatedAt.Format(time.RFC3339),
 	}
 	if u.LastLoginAt != nil {
 		s := u.LastLoginAt.Format(time.RFC3339)
 		r.LastLoginAt = &s
+	}
+	return r
+}
+
+// buildUserResponse maps the user model and fetches the user's enabled role
+// slugs from roleReader. Role-lookup errors are logged and the response is
+// returned with an empty Roles slice — a transient role-lookup failure should
+// not break a user read.
+func (s *userServiceImpl) buildUserResponse(ctx context.Context, u *models.User) params.UserResponse {
+	r := mapUserToResponse(u)
+	slugs, err := s.roleReader.GetRoleSlugsForUser(ctx, u.ID)
+	if err != nil {
+		logger.Log.Warnf("userServiceImpl -> buildUserResponse: role lookup failed for %s: %v", u.ID, err)
+		return r
+	}
+	if slugs != nil {
+		r.Roles = slugs
 	}
 	return r
 }

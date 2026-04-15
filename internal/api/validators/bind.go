@@ -83,6 +83,16 @@ func humanMessage(fe validator.FieldError) string {
 		return fmt.Sprintf("%s must be at least %s characters", fe.Field(), fe.Param())
 	case "max":
 		return fmt.Sprintf("%s must be at most %s characters", fe.Field(), fe.Param())
+	case "len":
+		return fmt.Sprintf("%s must be exactly %s characters", fe.Field(), fe.Param())
+	case "alpha":
+		return fmt.Sprintf("%s must contain only letters", fe.Field())
+	case "alphanum":
+		return fmt.Sprintf("%s must contain only letters and digits", fe.Field())
+	case "numeric":
+		return fmt.Sprintf("%s must contain only digits", fe.Field())
+	case "oneof":
+		return fmt.Sprintf("%s must be one of: %s", fe.Field(), fe.Param())
 	case "uuid":
 		return fmt.Sprintf("%s must be a valid UUID", fe.Field())
 	case "currency_code":
@@ -95,6 +105,8 @@ func humanMessage(fe validator.FieldError) string {
 		return fmt.Sprintf("%s must be a valid 64-character hex transaction hash (0x prefix optional)", fe.Field())
 	case "password_complexity":
 		return fmt.Sprintf("%s must be at least 8 characters and include uppercase, lowercase, digit, and special character", fe.Field())
+	case "phone_e164":
+		return fmt.Sprintf("%s must be in E.164 format, e.g. +14155551234", fe.Field())
 	case "identifier_format":
 		return fmt.Sprintf("%s must start with a letter, end with a letter or digit, and contain only letters, digits, and underscores", fe.Field())
 	case "order_direction":

@@ -37,6 +37,7 @@ func SetupValidators() {
 		{"password_complexity", passwordComplexityValidator},
 		{"identifier_format", identifierFormatValidator},
 		{"order_direction", validateOrderDirection},
+		{"phone_e164", validatePhoneE164},
 	}
 
 	for _, reg := range registrations {
@@ -84,6 +85,19 @@ func validateBlockchainNetwork(fl validator.FieldLevel) bool {
 func validateTxHash(fl validator.FieldLevel) bool {
 	matched, _ := regexp.MatchString(`^(0x)?[0-9a-fA-F]{64}$`, fl.Field().String())
 	return matched
+}
+
+// phoneE164Pattern is the ITU-T E.164 shape: a leading `+`, a non-zero first
+// digit, then 1-14 more digits (2-15 digits total). Covers every real country
+// code plus national number length without hard-coding per-country rules.
+var phoneE164Pattern = regexp.MustCompile(`^\+[1-9]\d{1,14}$`)
+
+// validatePhoneE164 accepts phone numbers in E.164 format, e.g. "+14155551234".
+// The leading "+" is mandatory. We deliberately do NOT validate country-code
+// specifics (that's libphonenumber territory) — this is a cheap shape check
+// that keeps the DB free of obviously-malformed numbers.
+func validatePhoneE164(fl validator.FieldLevel) bool {
+	return phoneE164Pattern.MatchString(fl.Field().String())
 }
 
 // validateOrderDirection accepts ASC and DESC in any case.

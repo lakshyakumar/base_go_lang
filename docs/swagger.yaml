@@ -26,6 +26,28 @@ definitions:
     - currentPassword
     - newPassword
     type: object
+  github_com_base_go_lang_backend_internal_api_params.CreateRoleRequest:
+    properties:
+      description:
+        maxLength: 500
+        type: string
+      name:
+        maxLength: 100
+        minLength: 1
+        type: string
+      permissions:
+        description: '["users:list", ...]'
+        items:
+          type: string
+        type: array
+      slug:
+        maxLength: 64
+        minLength: 2
+        type: string
+    required:
+    - name
+    - slug
+    type: object
   github_com_base_go_lang_backend_internal_api_params.CreateUserRequest:
     properties:
       email:
@@ -41,30 +63,17 @@ definitions:
       password:
         type: string
       phone:
-        maxLength: 20
-        type: string
-      timezone:
-        maxLength: 50
-        type: string
-      userType:
-        enum:
-        - merchant
-        - user
-        - admin
         type: string
     required:
     - email
     - firstName
     - lastName
     - password
-    - userType
     type: object
   github_com_base_go_lang_backend_internal_api_params.CreateUserResponse:
     properties:
       user:
         $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.UserResponse'
-      verificationToken:
-        type: string
     type: object
   github_com_base_go_lang_backend_internal_api_params.ForgotPasswordRequest:
     properties:
@@ -124,6 +133,32 @@ definitions:
           $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.AppConfigItem'
         type: array
     type: object
+  github_com_base_go_lang_backend_internal_api_params.ListPermissionsResponse:
+    properties:
+      limit:
+        type: integer
+      offset:
+        type: integer
+      permissions:
+        items:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.PermissionResponse'
+        type: array
+      total:
+        type: integer
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.ListRolesResponse:
+    properties:
+      limit:
+        type: integer
+      offset:
+        type: integer
+      roles:
+        items:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.RoleResponse'
+        type: array
+      total:
+        type: integer
+    type: object
   github_com_base_go_lang_backend_internal_api_params.LivenessResponse:
     properties:
       status:
@@ -156,6 +191,21 @@ definitions:
         description: seconds until access token expiry
         type: integer
     type: object
+  github_com_base_go_lang_backend_internal_api_params.PermissionResponse:
+    properties:
+      action:
+        type: string
+      createdAt:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      resource:
+        type: string
+      updatedAt:
+        type: string
+    type: object
   github_com_base_go_lang_backend_internal_api_params.PoolStats:
     properties:
       acquiredConns:
@@ -179,6 +229,43 @@ definitions:
     - newPassword
     - token
     type: object
+  github_com_base_go_lang_backend_internal_api_params.RoleResponse:
+    properties:
+      createdAt:
+        type: string
+      description:
+        type: string
+      enabled:
+        type: boolean
+      id:
+        type: string
+      isSystem:
+        type: boolean
+      name:
+        type: string
+      permissions:
+        items:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.PermissionResponse'
+        type: array
+      slug:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.UpdateRoleRequest:
+    properties:
+      description:
+        maxLength: 500
+        type: string
+      name:
+        maxLength: 100
+        minLength: 1
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+    type: object
   github_com_base_go_lang_backend_internal_api_params.UpdateUserRequest:
     properties:
       firstName:
@@ -190,10 +277,20 @@ definitions:
         minLength: 1
         type: string
       phone:
-        maxLength: 20
         type: string
-      timezone:
-        maxLength: 50
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.UserPermissionsResponse:
+    properties:
+      permissions:
+        description: '"resource:action" strings; contains "*" for SuperAdmin'
+        items:
+          type: string
+        type: array
+      roles:
+        items:
+          type: string
+        type: array
+      userId:
         type: string
     type: object
   github_com_base_go_lang_backend_internal_api_params.UserResponse:
@@ -218,15 +315,14 @@ definitions:
         type: string
       phoneVerified:
         type: boolean
-      role:
-        type: string
+      roles:
+        description: enabled role slugs; empty slice when none
+        items:
+          type: string
+        type: array
       status:
         type: string
-      timezone:
-        type: string
       updatedAt:
-        type: string
-      userType:
         type: string
     type: object
   github_com_base_go_lang_backend_internal_api_params.VerifyLoginOTPRequest:
@@ -287,6 +383,8 @@ paths:
             additionalProperties:
               type: string
             type: object
+      security:
+      - BearerAuth: []
       summary: Change password
       tags:
       - auth
@@ -704,6 +802,182 @@ paths:
       summary: Readiness check
       tags:
       - health
+  /me/permissions:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.UserPermissionsResponse'
+      security:
+      - BearerAuth: []
+      summary: Get current user's effective permissions
+      tags:
+      - me
+  /permissions:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.ListPermissionsResponse'
+      security:
+      - BearerAuth: []
+      summary: List all permissions
+      tags:
+      - permissions
+  /roles:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.ListRolesResponse'
+      security:
+      - BearerAuth: []
+      summary: List roles
+      tags:
+      - roles
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Role payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.CreateRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.RoleResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a role
+      tags:
+      - roles
+  /roles/{id}:
+    delete:
+      parameters:
+      - description: Role UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Delete a custom role
+      tags:
+      - roles
+    get:
+      parameters:
+      - description: Role UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.RoleResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a role by ID
+      tags:
+      - roles
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Role UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Patch
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.UpdateRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.RoleResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a role
+      tags:
+      - roles
+  /roles/{id}/disable:
+    post:
+      parameters:
+      - description: Role UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Disable a role
+      tags:
+      - roles
+  /roles/{id}/enable:
+    post:
+      parameters:
+      - description: Role UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Enable a role
+      tags:
+      - roles
   /users:
     get:
       description: Returns a paginated list of live (non-deleted) users.
@@ -729,6 +1003,8 @@ paths:
             additionalProperties:
               type: string
             type: object
+      security:
+      - BearerAuth: []
       summary: List users
       tags:
       - users
@@ -762,6 +1038,8 @@ paths:
             additionalProperties:
               type: string
             type: object
+      security:
+      - BearerAuth: []
       summary: Delete user (soft delete)
       tags:
       - users
@@ -792,6 +1070,8 @@ paths:
             additionalProperties:
               type: string
             type: object
+      security:
+      - BearerAuth: []
       summary: Get user by ID
       tags:
       - users
@@ -836,10 +1116,93 @@ paths:
             additionalProperties:
               type: string
             type: object
+      security:
+      - BearerAuth: []
       summary: Update user
       tags:
       - users
+  /users/{userId}/permissions:
+    get:
+      parameters:
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.UserPermissionsResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a specific user's effective permissions
+      tags:
+      - users
+  /users/{userId}/roles/{roleId}:
+    delete:
+      parameters:
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      - description: Role UUID
+        in: path
+        name: roleId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Revoke a role from a user
+      tags:
+      - roles
+    post:
+      parameters:
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      - description: Role UUID
+        in: path
+        name: roleId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Assign a role to a user
+      tags:
+      - roles
 schemes:
 - http
 - https
+securityDefinitions:
+  BearerAuth:
+    description: Paste your access token here. The "Bearer " prefix is optional —
+      the server accepts both "Bearer <token>" and just "<token>". Obtain via POST
+      /auth/verify-login-otp.
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

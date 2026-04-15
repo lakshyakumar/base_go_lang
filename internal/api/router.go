@@ -10,18 +10,21 @@ import (
 
 	"github.com/base_go_lang/backend/internal/api/handlers"
 	"github.com/base_go_lang/backend/internal/api/middlewares"
+	"github.com/base_go_lang/backend/internal/service"
 )
 
 // RouterConfig groups the dependencies NewRouter needs.
 type RouterConfig struct {
-	HealthHandler    *handlers.HealthHandler
-	AppConfigHandler *handlers.AppConfigHandler
-	UserHandler      *handlers.UserHandler
-	AuthHandler      *handlers.AuthHandler
-	AuthMiddleware   func(http.Handler) http.Handler
-	GlobalLimiter    *middlewares.RateLimiter
-	AuthLimiter      *middlewares.RateLimiter
-	Env              string
+	HealthHandler     *handlers.HealthHandler
+	AppConfigHandler  *handlers.AppConfigHandler
+	UserHandler       *handlers.UserHandler
+	AuthHandler       *handlers.AuthHandler
+	RoleHandler       *handlers.RoleHandler
+	AuthMiddleware    func(http.Handler) http.Handler
+	PermissionService service.PermissionService
+	GlobalLimiter     *middlewares.RateLimiter
+	AuthLimiter       *middlewares.RateLimiter
+	Env               string
 }
 
 // NewRouter assembles the application HTTP router and mounts all domain routes.
@@ -51,8 +54,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// Versioned API surface. Add /api/v2 here when breaking changes are needed.
 	r.Route("/api/v1", func(r chi.Router) {
 		registerAppConfigRoutes(r, cfg.AppConfigHandler)
-		registerUserRoutes(r, cfg.UserHandler)
+		registerUserRoutes(r, cfg.UserHandler, cfg.AuthMiddleware, cfg.PermissionService)
 		registerAuthRoutes(r, cfg.AuthHandler, cfg.UserHandler, cfg.AuthMiddleware, cfg.AuthLimiter)
+		registerRoleRoutes(r, cfg.RoleHandler, cfg.AuthMiddleware, cfg.PermissionService)
 	})
 
 	if cfg.Env != "production" && cfg.Env != "prod" {
@@ -61,6 +65,17 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		r.Get("/swagger/", http.RedirectHandler("/swagger/index.html", http.StatusMovedPermanently).ServeHTTP)
 		r.Get("/swagger/*", httpSwagger.Handler(
 			httpSwagger.URL("/swagger/doc.json"),
+			// Collapse every tag and operation on load. Default is "list"
+			// (tags expanded, operations collapsed). "none" = everything collapsed.
+			httpSwagger.DocExpansion("none"),
+			// Keep the Authorize dialog's state across page reloads so the
+			// developer doesn't have to re-paste the access token every time.
+			httpSwagger.PersistAuthorization(true),
+			// Send cookies with same-origin requests. Required for the
+			// /auth/refresh endpoint, which reads the HttpOnly refresh cookie.
+			httpSwagger.UIConfig(map[string]string{
+				"withCredentials": "true",
+			}),
 		))
 	}
 

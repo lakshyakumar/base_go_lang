@@ -132,26 +132,55 @@ func (f *fakeEmailService) SendLoginOTPEmail(_ context.Context, _, _ string) err
 func (f *fakeEmailService) Name() string       { return "email" }
 func (f *fakeEmailService) Init(_ interface{}) {}
 
+// ── fakePermissionService ────────────────────────────────────────────────────
+
+// fakePermissionService satisfies service.PermissionService for AuthService tests.
+// AuthService only uses GetRoleSlugsForUser (in issueTokenPair). The other
+// methods are stubbed.
+type fakePermissionService struct {
+	roleSlugs []string
+	roleErr   error
+}
+
+func (f *fakePermissionService) RegisterAll(_ context.Context, _ []repository.PermissionSeed) error {
+	return nil
+}
+func (f *fakePermissionService) GetRoleSlugsForUser(_ context.Context, _ uuid.UUID) ([]string, error) {
+	return f.roleSlugs, f.roleErr
+}
+func (f *fakePermissionService) ResolveUserPermissions(_ context.Context, _ uuid.UUID) (service.PermissionSet, error) {
+	return service.PermissionSet{}, nil
+}
+func (f *fakePermissionService) HasPermission(_ context.Context, _ uuid.UUID, _, _ string) (bool, error) {
+	return false, nil
+}
+func (f *fakePermissionService) ListAll(_ context.Context, _ params.PaginationConditions) (*params.ListPermissionsResponse, error) {
+	return nil, nil
+}
+func (f *fakePermissionService) Cache() service.PermissionCache { return nil }
+
 // ── helpers ───────────────────────────────────────────────────────────────────
 
 type authDeps struct {
-	user    *fakeAuthUserService
-	tokens  *fakeAuthUserTokenService
-	refresh *fakeRefreshTokenService
-	email   *fakeEmailService
+	user        *fakeAuthUserService
+	tokens      *fakeAuthUserTokenService
+	refresh     *fakeRefreshTokenService
+	email       *fakeEmailService
+	permissions *fakePermissionService
 }
 
 func newAuthDeps() *authDeps {
 	return &authDeps{
-		user:    &fakeAuthUserService{},
-		tokens:  &fakeAuthUserTokenService{},
-		refresh: &fakeRefreshTokenService{},
-		email:   &fakeEmailService{},
+		user:        &fakeAuthUserService{},
+		tokens:      &fakeAuthUserTokenService{},
+		refresh:     &fakeRefreshTokenService{},
+		email:       &fakeEmailService{},
+		permissions: &fakePermissionService{},
 	}
 }
 
 func (d *authDeps) build() service.AuthService {
-	return service.NewAuthService(d.user, d.tokens, d.refresh, d.email, []byte("test-secret-key"), 60, 10080)
+	return service.NewAuthService(d.user, d.tokens, d.refresh, d.email, d.permissions, []byte("test-secret-key"), 60, 10080)
 }
 
 func sampleActiveUser() *params.UserResponse {

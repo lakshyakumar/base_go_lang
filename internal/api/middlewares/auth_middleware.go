@@ -12,7 +12,10 @@ import (
 
 type contextKey string
 
-const UserIDKey contextKey = "userID"
+const (
+	UserIDKey contextKey = "userID"
+	RolesKey  contextKey = "roles"
+)
 
 // AuthMiddleware validates the Bearer access token.
 // On jwt.ErrTokenExpired it silently attempts a refresh using the HttpOnly
@@ -55,6 +58,7 @@ func AuthMiddleware(authSvc service.AuthService, jwtSecret []byte) func(http.Han
 			}
 
 			ctx := context.WithValue(r.Context(), UserIDKey, userID)
+			ctx = context.WithValue(ctx, RolesKey, rolesFromClaims(claims))
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -67,12 +71,49 @@ func UserIDFromContext(ctx context.Context) string {
 	return id
 }
 
-func extractBearerToken(r *http.Request) string {
-	auth := r.Header.Get("Authorization")
-	if strings.HasPrefix(auth, "Bearer ") {
-		return strings.TrimPrefix(auth, "Bearer ")
+// RolesFromContext returns the role slugs carried in the JWT's `roles` claim.
+// Returns nil when AuthMiddleware has not run or the claim was absent.
+func RolesFromContext(ctx context.Context) []string {
+	r, _ := ctx.Value(RolesKey).([]string)
+	return r
+}
+
+// rolesFromClaims extracts the `roles` JWT claim as a string slice.
+// JWTs deserialise arrays as []any, so each element is asserted individually.
+// Missing/malformed claim → empty slice (not an error — older tokens pre-dating
+// the roles claim should still authenticate; they just won't pass any
+// RequirePermission check).
+func rolesFromClaims(claims jwt.MapClaims) []string {
+	raw, ok := claims["roles"].([]any)
+	if !ok {
+		return nil
 	}
-	return ""
+	out := make([]string, 0, len(raw))
+	for _, v := range raw {
+		if s, ok := v.(string); ok && s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// extractBearerToken reads the Authorization header. Accepts either
+//
+//	Authorization: Bearer <token>   (RFC 6750 canonical form)
+//	Authorization: <token>          (common when pasted from Swagger UI's Authorize dialog)
+//
+// The scheme prefix is matched case-insensitively. Returns "" when the header
+// is missing entirely.
+func extractBearerToken(r *http.Request) string {
+	auth := strings.TrimSpace(r.Header.Get("Authorization"))
+	if auth == "" {
+		return ""
+	}
+	// Strip an optional "Bearer " / "bearer " / "BEARER " prefix.
+	if len(auth) > 7 && strings.EqualFold(auth[:7], "Bearer ") {
+		return strings.TrimSpace(auth[7:])
+	}
+	return auth
 }
 
 func parseAccessToken(raw string, secret []byte) (jwt.MapClaims, error) {

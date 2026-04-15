@@ -59,6 +59,15 @@ var defaultAppConfigs = []appConfigSeed{
 	{Key: "RATE_LIMIT_GLOBAL_BURST", Value: "40", Description: "Global rate limiter: max burst size per IP"},
 	{Key: "RATE_LIMIT_AUTH_RATE", Value: "5", Description: "Auth endpoints rate limiter: tokens refilled per second per IP"},
 	{Key: "RATE_LIMIT_AUTH_BURST", Value: "10", Description: "Auth endpoints rate limiter: max burst size per IP"},
+
+	// ── Permissions / Roles ───────────────────────────────────────────────────
+	// role.<slug>.enabled: env override path: ROLE_<SLUG>_ENABLED → app_configs → roles.enabled.
+	// User role is hard-protected from disable in code regardless of value.
+	{Key: "role.superadmin.enabled", Value: "true", Description: "SuperAdmin role enabled flag"},
+	{Key: "role.admin.enabled", Value: "true", Description: "Admin role enabled flag (read/update on every resource)"},
+	{Key: "role.merchant.enabled", Value: "true", Description: "Merchant role enabled flag (default for non-first signups)"},
+	{Key: "role.user.enabled", Value: "true", Description: "Empty User role enabled flag (kept for back-compat)"},
+	{Key: "PERMISSION_CACHE_TTL_MINUTES", Value: "5", Description: "Permission resolver cache TTL in minutes"},
 }
 
 func seedAppConfigs(ctx context.Context, pool *pgxpool.Pool) error {

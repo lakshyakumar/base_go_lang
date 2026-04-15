@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/base_go_lang/backend/config"
 	"github.com/base_go_lang/backend/internal/repository"
@@ -18,19 +19,31 @@ type InitializableService interface {
 }
 
 // ServiceRegistry owns all service instances and lazily initialises them.
+// It also holds a single PermissionCache instance shared between PermissionService
+// (writes on resolution) and RoleService (invalidates on role/permission changes).
 type ServiceRegistry struct {
-	DB       *pgxpool.Pool
-	Config   *config.Config
-	services map[string]interface{}
+	DB              *pgxpool.Pool
+	Config          *config.Config
+	services        map[string]interface{}
+	permissionCache PermissionCache
 }
 
 // NewServiceRegistry returns an empty ServiceRegistry ready for lazy init.
+// PermissionCache is created eagerly because it owns a background sweeper goroutine
+// and must be a single instance shared across services.
 func NewServiceRegistry(db *pgxpool.Pool, cfg *config.Config) *ServiceRegistry {
+	ttl := time.Duration(cfg.PermissionCacheTTLMinutes) * time.Minute
 	return &ServiceRegistry{
-		DB:       db,
-		Config:   cfg,
-		services: make(map[string]interface{}),
+		DB:              db,
+		Config:          cfg,
+		services:        make(map[string]interface{}),
+		permissionCache: NewInMemoryPermissionCache(ttl),
 	}
+}
+
+// PermissionCache returns the singleton cache used by PermissionService and RoleService.
+func (r *ServiceRegistry) PermissionCache() PermissionCache {
+	return r.permissionCache
 }
 
 // GetService returns the service for the given ID, initialising it on first
@@ -64,7 +77,12 @@ func (r *ServiceRegistry) newService(serviceID string) interface{} {
 	case APP_CONFIG_SERVICE:
 		return NewAppConfigService(repository.NewAppConfigRepo(r.DB))
 	case USER_SERVICE:
-		return NewUserService(repository.NewUserRepo(r.DB), repository.NewUserTokenRepo(r.DB), r.GetEmailService())
+		return NewUserService(
+			repository.NewUserRepo(r.DB),
+			repository.NewUserTokenRepo(r.DB),
+			r.GetEmailService(),
+			r.GetRoleService(),
+		)
 	case USER_TOKEN_SERVICE:
 		return NewUserTokenService(repository.NewUserTokenRepo(r.DB))
 	case REFRESH_TOKEN_SERVICE:
@@ -77,9 +95,27 @@ func (r *ServiceRegistry) newService(serviceID string) interface{} {
 			r.GetUserTokenService(),
 			r.GetRefreshTokenService(),
 			r.GetEmailService(),
+			r.GetPermissionService(),
 			config.MustJWTSecret(),
 			r.Config.AccessTokenExpiryMinutes,
 			r.Config.RefreshTokenExpiryMinutes,
+		)
+	case PERMISSION_SERVICE:
+		return NewPermissionService(
+			repository.NewPermissionRepo(r.DB),
+			repository.NewRolePermissionRepo(r.DB),
+			repository.NewUserRoleRepo(r.DB),
+			r.permissionCache,
+		)
+	case ROLE_SERVICE:
+		return NewRoleService(
+			repository.NewRoleRepo(r.DB),
+			repository.NewRolePermissionRepo(r.DB),
+			repository.NewUserRoleRepo(r.DB),
+			repository.NewPermissionRepo(r.DB),
+			repository.NewUserRepo(r.DB),
+			r.GetAppConfigService(),
+			r.permissionCache,
 		)
 	default:
 		panic("ServiceRegistry.newService: unknown service: " + serviceID)

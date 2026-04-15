@@ -15,15 +15,19 @@ func init() {
 func upCreateUsers(ctx context.Context, tx *sql.Tx) error {
 	logger.Log.Info("************************** Running migration 202604142000 *******************************")
 
+	// Schema notes:
+	//   - No role/user_type column. Multi-role assignment lives in user_roles
+	//     (see migration 202604151003); user type (merchant/admin/user) is
+	//     subsumed by the role system.
+	//   - No timezone / country column. Product is India-only at this stage;
+	//     country is implicit. Phone E.164 ("+91…") already encodes the
+	//     country code so no information is lost. Add a `country` column when
+	//     the product expands beyond one region.
+	//   - phone is stored in E.164 format (e.g. "+14155551234"). VARCHAR(20)
+	//     leaves headroom on the 15-digit ITU max plus the leading "+".
 	for _, stmt := range []string{
 		`DO $$ BEGIN
 			CREATE TYPE user_status AS ENUM ('active', 'inactive', 'deleted');
-		EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
-		`DO $$ BEGIN
-			CREATE TYPE user_role AS ENUM ('admin', 'user');
-		EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
-		`DO $$ BEGIN
-			CREATE TYPE user_type AS ENUM ('merchant', 'user', 'admin');
 		EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
 		`DO $$ BEGIN
 			CREATE TYPE email_status AS ENUM ('verified', 'unverified');
@@ -35,15 +39,12 @@ func upCreateUsers(ctx context.Context, tx *sql.Tx) error {
 			email                 VARCHAR(255) NOT NULL,
 			password_hash         TEXT         NOT NULL,
 			status                user_status  NOT NULL DEFAULT 'active',
-			role                  user_role    NOT NULL DEFAULT 'user',
-			user_type             user_type    NOT NULL DEFAULT 'user',
 			email_status          email_status NOT NULL DEFAULT 'unverified',
 			phone                 VARCHAR(20),
 			phone_verified        BOOLEAN      NOT NULL DEFAULT FALSE,
 			last_login_at         TIMESTAMPTZ,
 			failed_login_attempts INTEGER      NOT NULL DEFAULT 0,
 			locked_until          TIMESTAMPTZ,
-			timezone              VARCHAR(50)  NOT NULL DEFAULT 'UTC',
 			metadata              JSONB,
 			deleted_at            TIMESTAMPTZ,
 			created_at            TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
@@ -71,8 +72,6 @@ func downCreateUsers(ctx context.Context, tx *sql.Tx) error {
 		`DROP INDEX IF EXISTS idx_users_email`,
 		`DROP TABLE IF EXISTS users`,
 		`DROP TYPE  IF EXISTS email_status`,
-		`DROP TYPE  IF EXISTS user_type`,
-		`DROP TYPE  IF EXISTS user_role`,
 		`DROP TYPE  IF EXISTS user_status`,
 	} {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {

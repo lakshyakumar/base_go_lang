@@ -65,6 +65,7 @@ func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 //	@Success		200	{object}	params.UserResponse
 //	@Failure		404	{object}	map[string]string
 //	@Failure		500	{object}	map[string]string
+//	@Security	BearerAuth
 //	@Router			/users/{id} [get]
 func (h *UserHandler) GetUser(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
@@ -91,6 +92,7 @@ func (h *UserHandler) GetUser(w http.ResponseWriter, r *http.Request) {
 //	@Param			limit	query		int	false	"Page size (default 20, max 100)"
 //	@Success		200		{object}	params.GetUsersResponse
 //	@Failure		500		{object}	map[string]string
+//	@Security	BearerAuth
 //	@Router			/users [get]
 func (h *UserHandler) GetUsers(w http.ResponseWriter, r *http.Request) {
 	p := params.ParseFromQuery(r)
@@ -116,6 +118,7 @@ func (h *UserHandler) GetUsers(w http.ResponseWriter, r *http.Request) {
 //	@Failure		400		{object}	map[string]string
 //	@Failure		404		{object}	map[string]string
 //	@Failure		500		{object}	map[string]string
+//	@Security	BearerAuth
 //	@Router			/users/{id} [put]
 func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
@@ -149,6 +152,7 @@ func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 //	@Success		200	{object}	map[string]string
 //	@Failure		404	{object}	map[string]string
 //	@Failure		500	{object}	map[string]string
+//	@Security	BearerAuth
 //	@Router			/users/{id} [delete]
 func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")

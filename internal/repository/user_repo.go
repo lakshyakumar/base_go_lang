@@ -51,4 +51,9 @@ type UserRepo interface {
 	// VerifyUserEmail sets email_status = 'verified' for the given user.
 	// Returns ErrUserNotFound when no live user matches.
 	VerifyUserEmail(ctx context.Context, id uuid.UUID) error
+
+	// CountUsers returns the count of live (non-deleted) users.
+	// Used by RoleService to decide whether the next signup is the very first
+	// user (gets SuperAdmin) vs. a subsequent one (gets Merchant).
+	CountUsers(ctx context.Context) (int64, error)
 }

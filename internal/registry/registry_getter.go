@@ -33,6 +33,11 @@ func (r *Registry) GetAuthHandler() *handlers.AuthHandler {
 	return r.authHandler
 }
 
+// GetRoleHandler returns the initialised RoleHandler.
+func (r *Registry) GetRoleHandler() *handlers.RoleHandler {
+	return r.roleHandler
+}
+
 // GetAuthMiddleware returns the JWT auth middleware wired to the auth service.
 func (r *Registry) GetAuthMiddleware() func(http.Handler) http.Handler {
 	return r.authMiddleware

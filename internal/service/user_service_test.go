@@ -21,6 +21,7 @@ type fakeUserRepo struct {
 	user        *models.User
 	users       []models.User
 	total       int64
+	count       int64
 	createErr   error
 	getByIDErr  error
 	getByEmail  *models.User
@@ -58,6 +59,7 @@ func (f *fakeUserRepo) UpdatePasswordHash(_ context.Context, _ uuid.UUID, _ stri
 	return nil
 }
 func (f *fakeUserRepo) VerifyUserEmail(_ context.Context, _ uuid.UUID) error { return nil }
+func (f *fakeUserRepo) CountUsers(_ context.Context) (int64, error)          { return f.count, nil }
 
 type fakeUserTokenRepo struct {
 	createErr error
@@ -80,10 +82,32 @@ func (f *fakeUserTokenRepo) GetUserTokenByHash(_ context.Context, _ string) (*mo
 func (f *fakeUserTokenRepo) MarkUserTokenUsed(_ context.Context, _ uuid.UUID) error { return nil }
 func (f *fakeUserTokenRepo) DeleteExpiredUserTokens(_ context.Context) error        { return nil }
 
+// ── fakeRoleReader ───────────────────────────────────────────────────────────
+
+// fakeRoleReader satisfies the unexported roleReader interface via structural
+// typing. Covers both call sites: CreateUser (AssignDefaultRole) and
+// GetUser/GetUsers/UpdateUser (GetRoleSlugsForUser).
+type fakeRoleReader struct {
+	err   error    // returned from AssignDefaultRole
+	slugs []string // returned from GetRoleSlugsForUser
+}
+
+func (f *fakeRoleReader) AssignDefaultRole(_ context.Context, _ uuid.UUID) error {
+	return f.err
+}
+
+func (f *fakeRoleReader) GetRoleSlugsForUser(_ context.Context, _ uuid.UUID) ([]string, error) {
+	return f.slugs, nil
+}
+
 // ── helpers ───────────────────────────────────────────────────────────────────
 
 func newUserService(ur *fakeUserRepo, tr *fakeUserTokenRepo) service.UserService {
-	return service.NewUserService(ur, tr, &fakeEmailService{})
+	return service.NewUserService(ur, tr, &fakeEmailService{}, &fakeRoleReader{})
+}
+
+func newUserServiceWithRoleAssigner(ur *fakeUserRepo, tr *fakeUserTokenRepo, ra *fakeRoleReader) service.UserService {
+	return service.NewUserService(ur, tr, &fakeEmailService{}, ra)
 }
 
 func sampleUser() *models.User {
@@ -93,9 +117,6 @@ func sampleUser() *models.User {
 		LastName:  "Doe",
 		Email:     "jane@example.com",
 		Status:    "active",
-		Role:      "user",
-		UserType:  "user",
-		Timezone:  "UTC",
 	}
 	u.BaseModel.CreatedAt = time.Now()
 	u.BaseModel.UpdatedAt = time.Now()
@@ -112,30 +133,12 @@ func TestUserService_CreateUser_Success(t *testing.T) {
 		LastName:  "Doe",
 		Email:     "jane@example.com",
 		Password:  "Secret1!",
-		UserType:  "user",
 	})
 
 	require.NoError(t, err)
 	require.NotNil(t, resp)
 	assert.Equal(t, "jane@example.com", resp.User.Email)
 	assert.Equal(t, "active", resp.User.Status)
-	assert.NotEmpty(t, resp.VerificationToken)
-}
-
-func TestUserService_CreateUser_DefaultTimezone(t *testing.T) {
-	svc := newUserService(&fakeUserRepo{}, &fakeUserTokenRepo{})
-
-	resp, err := svc.CreateUser(context.Background(), &params.CreateUserRequest{
-		FirstName: "Jane",
-		LastName:  "Doe",
-		Email:     "jane@example.com",
-		Password:  "Secret1!",
-		UserType:  "user",
-		// Timezone omitted
-	})
-
-	require.NoError(t, err)
-	assert.Equal(t, "UTC", resp.User.Timezone)
 }
 
 func TestUserService_CreateUser_EmailConflict(t *testing.T) {
@@ -146,7 +149,6 @@ func TestUserService_CreateUser_EmailConflict(t *testing.T) {
 		LastName:  "Doe",
 		Email:     "jane@example.com",
 		Password:  "Secret1!",
-		UserType:  "user",
 	})
 
 	require.Error(t, err)
@@ -161,7 +163,20 @@ func TestUserService_CreateUser_TokenFailureRollsBack(t *testing.T) {
 		LastName:  "Doe",
 		Email:     "jane@example.com",
 		Password:  "Secret1!",
-		UserType:  "user",
+	})
+
+	require.Error(t, err)
+	assert.Nil(t, resp)
+}
+
+func TestUserService_CreateUser_RoleAssignmentFailureRollsBack(t *testing.T) {
+	svc := service.NewUserService(&fakeUserRepo{}, &fakeUserTokenRepo{}, &fakeEmailService{}, &fakeRoleReader{err: assert.AnError})
+
+	resp, err := svc.CreateUser(context.Background(), &params.CreateUserRequest{
+		FirstName: "Jane",
+		LastName:  "Doe",
+		Email:     "jane@example.com",
+		Password:  "Secret1!",
 	})
 
 	require.Error(t, err)
@@ -169,14 +184,13 @@ func TestUserService_CreateUser_TokenFailureRollsBack(t *testing.T) {
 }
 
 func TestUserService_CreateUser_EmailFailureRollsBack(t *testing.T) {
-	svc := service.NewUserService(&fakeUserRepo{}, &fakeUserTokenRepo{}, &fakeEmailService{sendErr: assert.AnError})
+	svc := service.NewUserService(&fakeUserRepo{}, &fakeUserTokenRepo{}, &fakeEmailService{sendErr: assert.AnError}, &fakeRoleReader{})
 
 	resp, err := svc.CreateUser(context.Background(), &params.CreateUserRequest{
 		FirstName: "Jane",
 		LastName:  "Doe",
 		Email:     "jane@example.com",
 		Password:  "Secret1!",
-		UserType:  "user",
 	})
 
 	require.Error(t, err)
@@ -193,6 +207,22 @@ func TestUserService_GetUser_Success(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, u.Email, resp.Email)
+	// Roles default to an empty slice (not nil) so JSON is always an array.
+	assert.NotNil(t, resp.Roles)
+}
+
+func TestUserService_GetUser_HydratesRoles(t *testing.T) {
+	u := sampleUser()
+	svc := newUserServiceWithRoleAssigner(
+		&fakeUserRepo{user: u},
+		&fakeUserTokenRepo{},
+		&fakeRoleReader{slugs: []string{"superadmin", "merchant"}},
+	)
+
+	resp, err := svc.GetUser(context.Background(), u.ID.String())
+
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"superadmin", "merchant"}, resp.Roles)
 }
 
 func TestUserService_GetUser_NotFound(t *testing.T) {

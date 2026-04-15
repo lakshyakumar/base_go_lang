@@ -34,3 +34,13 @@ func (r *ServiceRegistry) GetEmailService() EmailService {
 func (r *ServiceRegistry) GetAuthService() AuthService {
 	return r.GetService(AUTH_SERVICE).(AuthService)
 }
+
+// GetRoleService returns the initialised RoleService.
+func (r *ServiceRegistry) GetRoleService() RoleService {
+	return r.GetService(ROLE_SERVICE).(RoleService)
+}
+
+// GetPermissionService returns the initialised PermissionService.
+func (r *ServiceRegistry) GetPermissionService() PermissionService {
+	return r.GetService(PERMISSION_SERVICE).(PermissionService)
+}

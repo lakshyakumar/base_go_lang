@@ -83,6 +83,12 @@ type Config struct {
 	RateLimitAuthRate    float64 `env:"RATE_LIMIT_AUTH_RATE"    envDefault:"5"`
 	RateLimitAuthBurst   float64 `env:"RATE_LIMIT_AUTH_BURST"   envDefault:"10"`
 
+	// ── Permissions ───────────────────────────────────────────────────────────
+	// PERMISSION_CACHE_TTL_MINUTES: how long a resolved permission set is
+	// cached in memory. Lower = changes propagate faster; higher = fewer DB hits.
+	// Cache is also invalidated on role/permission writes — TTL is a backstop.
+	PermissionCacheTTLMinutes int `env:"PERMISSION_CACHE_TTL_MINUTES" envDefault:"5"`
+
 	// ── TLS ───────────────────────────────────────────────────────────────────
 	// SSL_CERT_PATH: directory containing fullchain.pem and privkey.pem.
 	// When set, an HTTPS server is started on port 8443 alongside HTTP.

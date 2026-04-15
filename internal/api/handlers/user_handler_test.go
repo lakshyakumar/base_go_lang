@@ -103,9 +103,6 @@ func sampleUserResp() *params.UserResponse {
 		LastName:  "Doe",
 		Email:     "jane@example.com",
 		Status:    "active",
-		Role:      "user",
-		UserType:  "user",
-		Timezone:  "UTC",
 	}
 }
 
@@ -119,7 +116,7 @@ type userEnvelope struct {
 
 func TestUserHandler_CreateUser_201(t *testing.T) {
 	svc := &fakeUserService{
-		createResp: &params.CreateUserResponse{User: *sampleUserResp(), VerificationToken: "tok"},
+		createResp: &params.CreateUserResponse{User: *sampleUserResp()},
 	}
 	h := newUserHandler(svc)
 

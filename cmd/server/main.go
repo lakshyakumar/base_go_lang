@@ -4,6 +4,11 @@
 // @host            localhost:8080
 // @BasePath        /api/v1
 // @schemes         http https
+//
+// @securityDefinitions.apikey BearerAuth
+// @in                         header
+// @name                       Authorization
+// @description                Paste your access token here. The "Bearer " prefix is optional — the server accepts both "Bearer <token>" and just "<token>". Obtain via POST /auth/verify-login-otp.
 
 package main
 
@@ -78,14 +83,16 @@ func main() {
 
 func startServer(cfg *config.Config, reg *registry.Registry) {
 	r := api.NewRouter(api.RouterConfig{
-		HealthHandler:    reg.GetHealthHandler(),
-		AppConfigHandler: reg.GetAppConfigHandler(),
-		UserHandler:      reg.GetUserHandler(),
-		AuthHandler:      reg.GetAuthHandler(),
-		AuthMiddleware:   reg.GetAuthMiddleware(),
-		GlobalLimiter:    reg.GetGlobalLimiter(),
-		AuthLimiter:      reg.GetAuthLimiter(),
-		Env:              cfg.Env,
+		HealthHandler:     reg.GetHealthHandler(),
+		AppConfigHandler:  reg.GetAppConfigHandler(),
+		UserHandler:       reg.GetUserHandler(),
+		AuthHandler:       reg.GetAuthHandler(),
+		RoleHandler:       reg.GetRoleHandler(),
+		AuthMiddleware:    reg.GetAuthMiddleware(),
+		PermissionService: reg.Services.GetPermissionService(),
+		GlobalLimiter:     reg.GetGlobalLimiter(),
+		AuthLimiter:       reg.GetAuthLimiter(),
+		Env:               cfg.Env,
 	})
 
 	httpServer := &http.Server{

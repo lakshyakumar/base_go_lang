@@ -29,18 +29,18 @@ func (r *userRepoImpl) CreateUser(ctx context.Context, user *models.User) error 
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO users (
 			id, first_name, last_name, email, password_hash,
-			status, role, user_type, email_status,
-			phone, phone_verified, timezone, metadata,
+			status, email_status,
+			phone, phone_verified, metadata,
 			created_at, updated_at
 		) VALUES (
 			$1, $2, $3, $4, $5,
-			$6, $7, $8, $9,
-			$10, $11, $12, $13,
+			$6, $7,
+			$8, $9, $10,
 			NOW(), NOW()
 		)`,
 		user.ID, user.FirstName, user.LastName, user.Email, user.PasswordHash,
-		user.Status, user.Role, user.UserType, user.EmailStatus,
-		user.Phone, user.PhoneVerified, user.Timezone, user.Metadata,
+		user.Status, user.EmailStatus,
+		user.Phone, user.PhoneVerified, user.Metadata,
 	)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -57,17 +57,17 @@ func (r *userRepoImpl) GetUserByID(ctx context.Context, id uuid.UUID) (*models.U
 	var u models.User
 	err := r.db.QueryRow(ctx, `
 		SELECT id, first_name, last_name, email, password_hash,
-		       status, role, user_type, email_status,
+		       status, email_status,
 		       phone, phone_verified, last_login_at,
-		       failed_login_attempts, locked_until, timezone, metadata,
+		       failed_login_attempts, locked_until, metadata,
 		       deleted_at, created_at, updated_at
 		FROM users
 		WHERE id = $1 AND deleted_at IS NULL
 	`, id).Scan(
 		&u.ID, &u.FirstName, &u.LastName, &u.Email, &u.PasswordHash,
-		&u.Status, &u.Role, &u.UserType, &u.EmailStatus,
+		&u.Status, &u.EmailStatus,
 		&u.Phone, &u.PhoneVerified, &u.LastLoginAt,
-		&u.FailedLoginAttempts, &u.LockedUntil, &u.Timezone, &u.Metadata,
+		&u.FailedLoginAttempts, &u.LockedUntil, &u.Metadata,
 		&u.DeletedAt, &u.CreatedAt, &u.UpdatedAt,
 	)
 	if err != nil {
@@ -84,17 +84,17 @@ func (r *userRepoImpl) GetUserByEmail(ctx context.Context, email string) (*model
 	var u models.User
 	err := r.db.QueryRow(ctx, `
 		SELECT id, first_name, last_name, email, password_hash,
-		       status, role, user_type, email_status,
+		       status, email_status,
 		       phone, phone_verified, last_login_at,
-		       failed_login_attempts, locked_until, timezone, metadata,
+		       failed_login_attempts, locked_until, metadata,
 		       deleted_at, created_at, updated_at
 		FROM users
 		WHERE email = $1 AND deleted_at IS NULL
 	`, email).Scan(
 		&u.ID, &u.FirstName, &u.LastName, &u.Email, &u.PasswordHash,
-		&u.Status, &u.Role, &u.UserType, &u.EmailStatus,
+		&u.Status, &u.EmailStatus,
 		&u.Phone, &u.PhoneVerified, &u.LastLoginAt,
-		&u.FailedLoginAttempts, &u.LockedUntil, &u.Timezone, &u.Metadata,
+		&u.FailedLoginAttempts, &u.LockedUntil, &u.Metadata,
 		&u.DeletedAt, &u.CreatedAt, &u.UpdatedAt,
 	)
 	if err != nil {
@@ -127,9 +127,9 @@ func (r *userRepoImpl) GetUsers(ctx context.Context, p params.PaginationConditio
 
 	rows, err := r.db.Query(ctx, fmt.Sprintf(`
 		SELECT id, first_name, last_name, email, password_hash,
-		       status, role, user_type, email_status,
+		       status, email_status,
 		       phone, phone_verified, last_login_at,
-		       failed_login_attempts, locked_until, timezone, metadata,
+		       failed_login_attempts, locked_until, metadata,
 		       deleted_at, created_at, updated_at
 		FROM users
 		WHERE %s %s
@@ -145,9 +145,9 @@ func (r *userRepoImpl) GetUsers(ctx context.Context, p params.PaginationConditio
 		var u models.User
 		if err := rows.Scan(
 			&u.ID, &u.FirstName, &u.LastName, &u.Email, &u.PasswordHash,
-			&u.Status, &u.Role, &u.UserType, &u.EmailStatus,
+			&u.Status, &u.EmailStatus,
 			&u.Phone, &u.PhoneVerified, &u.LastLoginAt,
-			&u.FailedLoginAttempts, &u.LockedUntil, &u.Timezone, &u.Metadata,
+			&u.FailedLoginAttempts, &u.LockedUntil, &u.Metadata,
 			&u.DeletedAt, &u.CreatedAt, &u.UpdatedAt,
 		); err != nil {
 			logger.Log.Errorf("userRepoImpl -> GetUsers: scan failed: %v", err)
@@ -165,9 +165,9 @@ func (r *userRepoImpl) GetUsers(ctx context.Context, p params.PaginationConditio
 func (r *userRepoImpl) UpdateUser(ctx context.Context, user *models.User) error {
 	tag, err := r.db.Exec(ctx, `
 		UPDATE users
-		SET first_name = $2, last_name = $3, phone = $4, timezone = $5, updated_at = NOW()
+		SET first_name = $2, last_name = $3, phone = $4, updated_at = NOW()
 		WHERE id = $1 AND deleted_at IS NULL
-	`, user.ID, user.FirstName, user.LastName, user.Phone, user.Timezone)
+	`, user.ID, user.FirstName, user.LastName, user.Phone)
 	if err != nil {
 		logger.Log.Errorf("userRepoImpl -> UpdateUser: %v", err)
 		return fmt.Errorf("userRepoImpl -> UpdateUser: %w", err)
@@ -218,6 +218,15 @@ func (r *userRepoImpl) IncrementFailedLoginAttempts(ctx context.Context, id uuid
 		return fmt.Errorf("userRepoImpl -> IncrementFailedLoginAttempts: %w", err)
 	}
 	return nil
+}
+
+func (r *userRepoImpl) CountUsers(ctx context.Context) (int64, error) {
+	var n int64
+	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE deleted_at IS NULL`).Scan(&n); err != nil {
+		logger.Log.Errorf("userRepoImpl -> CountUsers: %v", err)
+		return 0, fmt.Errorf("userRepoImpl -> CountUsers: %w", err)
+	}
+	return n, nil
 }
 
 func (r *userRepoImpl) VerifyUserEmail(ctx context.Context, id uuid.UUID) error {

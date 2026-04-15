@@ -9,4 +9,6 @@ const (
 	REFRESH_TOKEN_SERVICE = "refresh_token"
 	AUTH_SERVICE          = "auth"
 	EMAIL_SERVICE         = "email"
+	ROLE_SERVICE          = "role"
+	PERMISSION_SERVICE    = "permission"
 )
