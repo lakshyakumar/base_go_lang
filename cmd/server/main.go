@@ -83,17 +83,18 @@ func main() {
 
 func startServer(cfg *config.Config, reg *registry.Registry) {
 	r := api.NewRouter(api.RouterConfig{
-		HealthHandler:     reg.GetHealthHandler(),
-		AppConfigHandler:  reg.GetAppConfigHandler(),
-		UserHandler:       reg.GetUserHandler(),
-		AuthHandler:       reg.GetAuthHandler(),
-		RoleHandler:       reg.GetRoleHandler(),
-		CurrencyHandler:   reg.GetCurrencyHandler(),
-		AuthMiddleware:    reg.GetAuthMiddleware(),
-		PermissionService: reg.Services.GetPermissionService(),
-		GlobalLimiter:     reg.GetGlobalLimiter(),
-		AuthLimiter:       reg.GetAuthLimiter(),
-		Env:               cfg.Env,
+		HealthHandler:      reg.GetHealthHandler(),
+		AppConfigHandler:   reg.GetAppConfigHandler(),
+		UserHandler:        reg.GetUserHandler(),
+		AuthHandler:        reg.GetAuthHandler(),
+		RoleHandler:        reg.GetRoleHandler(),
+		CurrencyHandler:    reg.GetCurrencyHandler(),
+		ActivityLogHandler: reg.GetActivityLogHandler(),
+		AuthMiddleware:     reg.GetAuthMiddleware(),
+		PermissionService:  reg.Services.GetPermissionService(),
+		GlobalLimiter:      reg.GetGlobalLimiter(),
+		AuthLimiter:        reg.GetAuthLimiter(),
+		Env:                cfg.Env,
 	})
 
 	httpServer := &http.Server{

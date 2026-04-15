@@ -119,6 +119,8 @@ func (r *ServiceRegistry) newService(serviceID string) interface{} {
 		)
 	case CURRENCY_SERVICE:
 		return NewCurrencyService(repository.NewCurrencyRepo(r.DB))
+	case ACTIVITY_LOG_SERVICE:
+		return NewActivityLogService(repository.NewActivityLogRepo(r.DB))
 	default:
 		panic("ServiceRegistry.newService: unknown service: " + serviceID)
 	}

@@ -13,6 +13,93 @@
     "host": "localhost:8080",
     "basePath": "/api/v1",
     "paths": {
+        "/activities": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns audit-log entries. Callers without the `activities:list` permission see only their own activity. Callers with it (Admin / SuperAdmin) see every user's activity by default; pass `?userId=\u003cuuid\u003e` to scope to a single user. A non-admin caller passing `?userId` for any other user receives 403 PERMISSION_DENIED.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "activities"
+                ],
+                "summary": "List activity logs (scope depends on caller permission)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter to a single user (admins only; ignored with no-op when equal to caller's own ID)",
+                        "name": "userId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Row offset (default 0)",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort column (one of: created_at, method, path, status_code)",
+                        "name": "sortBy",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "asc | desc (default desc)",
+                        "name": "order",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Contains filter on HTTP method",
+                        "name": "f.method",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Contains filter on URL path",
+                        "name": "f.path",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Contains filter on request ID",
+                        "name": "f.request_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 — created_at \u003e= value",
+                        "name": "dateFrom.created_at",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 — created_at \u003c= value",
+                        "name": "dateTo.created_at",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_base_go_lang_backend_internal_api_params.ListActivityLogsResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/change-password": {
             "post": {
                 "security": [
@@ -1453,6 +1540,38 @@
         }
     },
     "definitions": {
+        "github_com_base_go_lang_backend_internal_api_params.ActivityLogResponse": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "requestId": {
+                    "type": "string"
+                },
+                "statusCode": {
+                    "type": "integer"
+                },
+                "userAgent": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_base_go_lang_backend_internal_api_params.AppConfigItem": {
             "type": "object",
             "properties": {
@@ -1672,6 +1791,26 @@
                 "HEALTH_STATUS_OK",
                 "HEALTH_STATUS_DEGRADED"
             ]
+        },
+        "github_com_base_go_lang_backend_internal_api_params.ListActivityLogsResponse": {
+            "type": "object",
+            "properties": {
+                "activityLogs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_base_go_lang_backend_internal_api_params.ActivityLogResponse"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
         },
         "github_com_base_go_lang_backend_internal_api_params.ListAppConfigsResponse": {
             "type": "object",

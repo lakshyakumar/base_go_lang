@@ -33,4 +33,9 @@ var DefaultPermissions = []repository.PermissionSeed{
 
 	// ── Reports (example feature permission) ──────────────────────────────────
 	{Resource: "reports", Action: "view", Description: "View reports"},
+
+	// ── Activity logs ─────────────────────────────────────────────────────────
+	// Note: there is no "self" permission — /me/activities is gated by auth
+	// alone, and the handler scopes the query to the caller's own user ID.
+	{Resource: "activities", Action: "list", Description: "List activity logs across users (admin audit)"},
 }

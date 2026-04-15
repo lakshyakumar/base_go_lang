@@ -431,6 +431,7 @@ func TestRoleService_SeedSystemRoles_CreatesAllFourIdempotently(t *testing.T) {
 		{"roles", "list"}, {"roles", "edit"},
 		{"permissions", "list"},
 		{"reports", "view"},
+		{"activities", "list"},
 	} {
 		d.perms.addPermission(p.res, p.act)
 	}

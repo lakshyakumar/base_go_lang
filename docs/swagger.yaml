@@ -1,5 +1,26 @@
 basePath: /api/v1
 definitions:
+  github_com_base_go_lang_backend_internal_api_params.ActivityLogResponse:
+    properties:
+      createdAt:
+        type: string
+      id:
+        type: string
+      ip:
+        type: string
+      method:
+        type: string
+      path:
+        type: string
+      requestId:
+        type: string
+      statusCode:
+        type: integer
+      userAgent:
+        type: string
+      userId:
+        type: string
+    type: object
   github_com_base_go_lang_backend_internal_api_params.AppConfigItem:
     properties:
       description:
@@ -149,6 +170,19 @@ definitions:
     x-enum-varnames:
     - HEALTH_STATUS_OK
     - HEALTH_STATUS_DEGRADED
+  github_com_base_go_lang_backend_internal_api_params.ListActivityLogsResponse:
+    properties:
+      activityLogs:
+        items:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.ActivityLogResponse'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
   github_com_base_go_lang_backend_internal_api_params.ListAppConfigsResponse:
     properties:
       configs:
@@ -379,6 +413,67 @@ info:
   title: stableBridge API
   version: 0.1.0
 paths:
+  /activities:
+    get:
+      description: Returns audit-log entries. Callers without the `activities:list`
+        permission see only their own activity. Callers with it (Admin / SuperAdmin)
+        see every user's activity by default; pass `?userId=<uuid>` to scope to a
+        single user. A non-admin caller passing `?userId` for any other user receives
+        403 PERMISSION_DENIED.
+      parameters:
+      - description: Filter to a single user (admins only; ignored with no-op when
+          equal to caller's own ID)
+        in: query
+        name: userId
+        type: string
+      - description: Page size (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      - description: Row offset (default 0)
+        in: query
+        name: offset
+        type: integer
+      - description: 'Sort column (one of: created_at, method, path, status_code)'
+        in: query
+        name: sortBy
+        type: string
+      - description: asc | desc (default desc)
+        in: query
+        name: order
+        type: string
+      - description: Contains filter on HTTP method
+        in: query
+        name: f.method
+        type: string
+      - description: Contains filter on URL path
+        in: query
+        name: f.path
+        type: string
+      - description: Contains filter on request ID
+        in: query
+        name: f.request_id
+        type: string
+      - description: RFC3339 — created_at >= value
+        in: query
+        name: dateFrom.created_at
+        type: string
+      - description: RFC3339 — created_at <= value
+        in: query
+        name: dateTo.created_at
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.ListActivityLogsResponse'
+      security:
+      - BearerAuth: []
+      summary: List activity logs (scope depends on caller permission)
+      tags:
+      - activities
   /auth/change-password:
     post:
       consumes:

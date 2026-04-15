@@ -328,6 +328,7 @@ func (s *roleServiceImpl) SeedSystemRoles(ctx context.Context) error {
 				"roles:list", "roles:edit",
 				"permissions:list",
 				"reports:view",
+				"activities:list",
 			},
 		},
 		{

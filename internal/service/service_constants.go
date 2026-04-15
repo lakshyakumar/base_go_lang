@@ -12,4 +12,5 @@ const (
 	ROLE_SERVICE          = "role"
 	PERMISSION_SERVICE    = "permission"
 	CURRENCY_SERVICE      = "currency"
+	ACTIVITY_LOG_SERVICE  = "activity_log"
 )

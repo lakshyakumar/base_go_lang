@@ -110,7 +110,12 @@ func (ap AppliedPagination) TailSQL(baseArgIdx int) (sql string, args []any) {
 
 // Apply resolves PaginationConditions into SQL fragments given per-endpoint allowlists.
 // Panics if Sortable is empty — every list endpoint must declare at least one sortable column.
-func (p PaginationConditions) Apply(allowed AllowedColumns) AppliedPagination {
+//
+// baseArgOffset is the number of positional parameters the caller has already
+// reserved for its own scoping predicate (e.g. "user_id = $1"). Filter
+// placeholders are numbered starting at baseArgOffset+1 so they don't collide.
+// Pass 0 when the base WHERE is argument-less (most list endpoints).
+func (p PaginationConditions) Apply(allowed AllowedColumns, baseArgOffset ...int) AppliedPagination {
 	if len(allowed.Sortable) == 0 {
 		panic("pagination: AllowedColumns.Sortable must have at least one column")
 	}
@@ -126,6 +131,9 @@ func (p PaginationConditions) Apply(allowed AllowedColumns) AppliedPagination {
 	dateable := asSet(allowed.DateRange)
 
 	idx := 0
+	if len(baseArgOffset) > 0 {
+		idx = baseArgOffset[0]
+	}
 
 	// ILIKE contains filters — iterate in sorted column order for deterministic SQL.
 	for _, col := range sortedStringKeys(p.ColumnFilters) {

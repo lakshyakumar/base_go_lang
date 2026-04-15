@@ -15,17 +15,18 @@ import (
 
 // RouterConfig groups the dependencies NewRouter needs.
 type RouterConfig struct {
-	HealthHandler     *handlers.HealthHandler
-	AppConfigHandler  *handlers.AppConfigHandler
-	UserHandler       *handlers.UserHandler
-	AuthHandler       *handlers.AuthHandler
-	RoleHandler       *handlers.RoleHandler
-	CurrencyHandler   *handlers.CurrencyHandler
-	AuthMiddleware    func(http.Handler) http.Handler
-	PermissionService service.PermissionService
-	GlobalLimiter     *middlewares.RateLimiter
-	AuthLimiter       *middlewares.RateLimiter
-	Env               string
+	HealthHandler      *handlers.HealthHandler
+	AppConfigHandler   *handlers.AppConfigHandler
+	UserHandler        *handlers.UserHandler
+	AuthHandler        *handlers.AuthHandler
+	RoleHandler        *handlers.RoleHandler
+	CurrencyHandler    *handlers.CurrencyHandler
+	ActivityLogHandler *handlers.ActivityLogHandler
+	AuthMiddleware     func(http.Handler) http.Handler
+	PermissionService  service.PermissionService
+	GlobalLimiter      *middlewares.RateLimiter
+	AuthLimiter        *middlewares.RateLimiter
+	Env                string
 }
 
 // NewRouter assembles the application HTTP router and mounts all domain routes.
@@ -59,6 +60,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		registerAuthRoutes(r, cfg.AuthHandler, cfg.UserHandler, cfg.AuthMiddleware, cfg.AuthLimiter)
 		registerRoleRoutes(r, cfg.RoleHandler, cfg.AuthMiddleware, cfg.PermissionService)
 		registerCurrencyRoutes(r, cfg.CurrencyHandler, cfg.AuthMiddleware)
+		registerActivityLogRoutes(r, cfg.ActivityLogHandler, cfg.AuthMiddleware)
 	})
 
 	if cfg.Env != "production" && cfg.Env != "prod" {

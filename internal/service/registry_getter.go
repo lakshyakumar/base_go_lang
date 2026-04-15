@@ -49,3 +49,8 @@ func (r *ServiceRegistry) GetPermissionService() PermissionService {
 func (r *ServiceRegistry) GetCurrencyService() CurrencyService {
 	return r.GetService(CURRENCY_SERVICE).(CurrencyService)
 }
+
+// GetActivityLogService returns the initialised ActivityLogService.
+func (r *ServiceRegistry) GetActivityLogService() ActivityLogService {
+	return r.GetService(ACTIVITY_LOG_SERVICE).(ActivityLogService)
+}

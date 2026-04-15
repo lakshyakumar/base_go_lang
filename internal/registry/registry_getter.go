@@ -43,6 +43,11 @@ func (r *Registry) GetCurrencyHandler() *handlers.CurrencyHandler {
 	return r.currencyHandler
 }
 
+// GetActivityLogHandler returns the initialised ActivityLogHandler.
+func (r *Registry) GetActivityLogHandler() *handlers.ActivityLogHandler {
+	return r.activityLogHandler
+}
+
 // GetAuthMiddleware returns the JWT auth middleware wired to the auth service.
 func (r *Registry) GetAuthMiddleware() func(http.Handler) http.Handler {
 	return r.authMiddleware

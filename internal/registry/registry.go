@@ -19,17 +19,18 @@ import (
 // The DB pool is injected — its lifecycle is managed by the caller (main).
 // Wiring order: pool → ServiceRegistry → handlers.
 type Registry struct {
-	db               *pgxpool.Pool
-	Services         *service.ServiceRegistry
-	healthHandler    *handlers.HealthHandler
-	appConfigHandler *handlers.AppConfigHandler
-	userHandler      *handlers.UserHandler
-	authHandler      *handlers.AuthHandler
-	roleHandler      *handlers.RoleHandler
-	currencyHandler  *handlers.CurrencyHandler
-	authMiddleware   func(http.Handler) http.Handler
-	globalLimiter    *middlewares.RateLimiter
-	authLimiter      *middlewares.RateLimiter
+	db                 *pgxpool.Pool
+	Services           *service.ServiceRegistry
+	healthHandler      *handlers.HealthHandler
+	appConfigHandler   *handlers.AppConfigHandler
+	userHandler        *handlers.UserHandler
+	authHandler        *handlers.AuthHandler
+	roleHandler        *handlers.RoleHandler
+	currencyHandler    *handlers.CurrencyHandler
+	activityLogHandler *handlers.ActivityLogHandler
+	authMiddleware     func(http.Handler) http.Handler
+	globalLimiter      *middlewares.RateLimiter
+	authLimiter        *middlewares.RateLimiter
 }
 
 // New wires the full dependency graph from an already-open connection pool.
@@ -41,24 +42,36 @@ func New(cfg *config.Config, pool *pgxpool.Pool) *Registry {
 	authHandler := handlers.NewAuthHandler(svcRegistry.GetAuthService())
 	roleHandler := handlers.NewRoleHandler(svcRegistry.GetRoleService(), svcRegistry.GetPermissionService())
 	currencyHandler := handlers.NewCurrencyHandler(svcRegistry.GetCurrencyService())
-	authMW := middlewares.AuthMiddleware(svcRegistry.GetAuthService(), config.MustJWTSecret())
+	activityLogHandler := handlers.NewActivityLogHandler(svcRegistry.GetActivityLogService(), svcRegistry.GetPermissionService())
+
+	// authMW composes AuthMiddleware with ActivityLogger so every
+	// authenticated route automatically gets an audit row on non-GET requests.
+	// ActivityLogger must run INSIDE AuthMiddleware (not before it) because it
+	// needs UserIDKey from the context that AuthMiddleware sets.
+	baseAuthMW := middlewares.AuthMiddleware(svcRegistry.GetAuthService(), config.MustJWTSecret())
+	activityLogMW := middlewares.ActivityLogger(svcRegistry.GetActivityLogService())
+	authMW := func(next http.Handler) http.Handler {
+		return baseAuthMW(activityLogMW(next))
+	}
+
 	globalLimiter := middlewares.NewRateLimiter(cfg.RateLimitGlobalRate, cfg.RateLimitGlobalBurst)
 	authLimiter := middlewares.NewRateLimiter(cfg.RateLimitAuthRate, cfg.RateLimitAuthBurst)
 
 	logger.Log.Infof("registry.New: registry initialised")
 
 	return &Registry{
-		db:               pool,
-		Services:         svcRegistry,
-		healthHandler:    healthHandler,
-		appConfigHandler: appConfigHandler,
-		userHandler:      userHandler,
-		authHandler:      authHandler,
-		roleHandler:      roleHandler,
-		currencyHandler:  currencyHandler,
-		authMiddleware:   authMW,
-		globalLimiter:    globalLimiter,
-		authLimiter:      authLimiter,
+		db:                 pool,
+		Services:           svcRegistry,
+		healthHandler:      healthHandler,
+		appConfigHandler:   appConfigHandler,
+		userHandler:        userHandler,
+		authHandler:        authHandler,
+		roleHandler:        roleHandler,
+		currencyHandler:    currencyHandler,
+		activityLogHandler: activityLogHandler,
+		authMiddleware:     authMW,
+		globalLimiter:      globalLimiter,
+		authLimiter:        authLimiter,
 	}
 }
 
