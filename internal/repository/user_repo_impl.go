@@ -107,10 +107,16 @@ func (r *userRepoImpl) GetUserByEmail(ctx context.Context, email string) (*model
 	return &u, nil
 }
 
-var userAllowedSortCols = []string{"created_at", "updated_at", "email", "first_name", "last_name", "status"}
+// userAllowedColumns declares which user columns participate in filter / sort grammar.
+// Adding a new filterable column = append to the relevant slice here.
+var userAllowedColumns = params.AllowedColumns{
+	Sortable:   []string{"updated_at", "created_at", "email", "first_name", "last_name", "status"},
+	Searchable: []string{"email", "first_name", "last_name", "phone", "status"},
+	DateRange:  []string{"created_at", "updated_at", "last_login_at"},
+}
 
 func (r *userRepoImpl) GetUsers(ctx context.Context, p params.PaginationConditions) ([]models.User, int64, error) {
-	ap := p.Apply(userAllowedSortCols)
+	ap := p.Apply(userAllowedColumns)
 	where := ap.WhereSQL("deleted_at IS NULL")
 
 	var total int64

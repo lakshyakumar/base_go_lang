@@ -60,10 +60,15 @@ func (r *permissionRepoImpl) GetPermissionByResourceAction(ctx context.Context, 
 	return &p, nil
 }
 
-var permissionAllowedSortCols = []string{"created_at", "updated_at", "resource", "action"}
+// permissionAllowedColumns declares which permission columns participate in filter / sort grammar.
+var permissionAllowedColumns = params.AllowedColumns{
+	Sortable:   []string{"updated_at", "created_at", "resource", "action"},
+	Searchable: []string{"resource", "action", "description"},
+	DateRange:  []string{"created_at", "updated_at"},
+}
 
 func (r *permissionRepoImpl) GetPermissions(ctx context.Context, p params.PaginationConditions) ([]models.Permission, int64, error) {
-	ap := p.Apply(permissionAllowedSortCols)
+	ap := p.Apply(permissionAllowedColumns)
 	where := ap.WhereSQL("1=1")
 
 	var total int64

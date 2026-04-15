@@ -638,6 +638,126 @@ const docTemplate = `{
                 }
             }
         },
+        "/currencies": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the paginated currency catalogue. Supports column filters (f.\u003ccol\u003e=needle) and date ranges (dateFrom.\u003ccol\u003e, dateTo.\u003ccol\u003e). Default sort is updated_at DESC.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "currencies"
+                ],
+                "summary": "List currencies",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Row offset (default 0)",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort column (one of: updated_at, created_at, code, name, type)",
+                        "name": "sortBy",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "asc | desc (default desc)",
+                        "name": "order",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Contains filter on code",
+                        "name": "f.code",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Contains filter on name",
+                        "name": "f.name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Contains filter on type",
+                        "name": "f.type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Contains filter on network",
+                        "name": "f.network",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 — created_at \u003e= value",
+                        "name": "dateFrom.created_at",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC3339 — created_at \u003c= value",
+                        "name": "dateTo.created_at",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_base_go_lang_backend_internal_api_params.ListCurrenciesResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/currencies/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "currencies"
+                ],
+                "summary": "Get a currency by ID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Currency UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_base_go_lang_backend_internal_api_params.CurrencyResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "description": "Returns OK while the process is alive. Does not probe any dependency.",
@@ -1443,6 +1563,40 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_base_go_lang_backend_internal_api_params.CurrencyResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "decimals": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "logoUrl": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "network": {
+                    "description": "nil for fiat",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "\"fiat\" | \"crypto\" | \"token\"",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_base_go_lang_backend_internal_api_params.ForgotPasswordRequest": {
             "type": "object",
             "required": [
@@ -1529,6 +1683,26 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/github_com_base_go_lang_backend_internal_api_params.AppConfigItem"
                     }
+                }
+            }
+        },
+        "github_com_base_go_lang_backend_internal_api_params.ListCurrenciesResponse": {
+            "type": "object",
+            "properties": {
+                "currencies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_base_go_lang_backend_internal_api_params.CurrencyResponse"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },

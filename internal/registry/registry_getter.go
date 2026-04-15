@@ -38,6 +38,11 @@ func (r *Registry) GetRoleHandler() *handlers.RoleHandler {
 	return r.roleHandler
 }
 
+// GetCurrencyHandler returns the initialised CurrencyHandler.
+func (r *Registry) GetCurrencyHandler() *handlers.CurrencyHandler {
+	return r.currencyHandler
+}
+
 // GetAuthMiddleware returns the JWT auth middleware wired to the auth service.
 func (r *Registry) GetAuthMiddleware() func(http.Handler) http.Handler {
 	return r.authMiddleware

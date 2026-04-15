@@ -44,3 +44,8 @@ func (r *ServiceRegistry) GetRoleService() RoleService {
 func (r *ServiceRegistry) GetPermissionService() PermissionService {
 	return r.GetService(PERMISSION_SERVICE).(PermissionService)
 }
+
+// GetCurrencyService returns the initialised CurrencyService.
+func (r *ServiceRegistry) GetCurrencyService() CurrencyService {
+	return r.GetService(CURRENCY_SERVICE).(CurrencyService)
+}

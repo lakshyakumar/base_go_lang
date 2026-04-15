@@ -26,6 +26,7 @@ type Registry struct {
 	userHandler      *handlers.UserHandler
 	authHandler      *handlers.AuthHandler
 	roleHandler      *handlers.RoleHandler
+	currencyHandler  *handlers.CurrencyHandler
 	authMiddleware   func(http.Handler) http.Handler
 	globalLimiter    *middlewares.RateLimiter
 	authLimiter      *middlewares.RateLimiter
@@ -39,6 +40,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool) *Registry {
 	userHandler := handlers.NewUserHandler(svcRegistry.GetUserService())
 	authHandler := handlers.NewAuthHandler(svcRegistry.GetAuthService())
 	roleHandler := handlers.NewRoleHandler(svcRegistry.GetRoleService(), svcRegistry.GetPermissionService())
+	currencyHandler := handlers.NewCurrencyHandler(svcRegistry.GetCurrencyService())
 	authMW := middlewares.AuthMiddleware(svcRegistry.GetAuthService(), config.MustJWTSecret())
 	globalLimiter := middlewares.NewRateLimiter(cfg.RateLimitGlobalRate, cfg.RateLimitGlobalBurst)
 	authLimiter := middlewares.NewRateLimiter(cfg.RateLimitAuthRate, cfg.RateLimitAuthBurst)
@@ -53,6 +55,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool) *Registry {
 		userHandler:      userHandler,
 		authHandler:      authHandler,
 		roleHandler:      roleHandler,
+		currencyHandler:  currencyHandler,
 		authMiddleware:   authMW,
 		globalLimiter:    globalLimiter,
 		authLimiter:      authLimiter,

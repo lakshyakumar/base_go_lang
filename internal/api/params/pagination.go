@@ -3,22 +3,51 @@ package params
 import (
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// PaginationConditions holds optional filter and pagination controls for list queries.
-// All fields are pointers — nil means "not provided" and the default is applied.
+// DateRange is an inclusive timestamp range filter.
+// After → column >= After; Before → column <= Before.
+type DateRange struct {
+	After  *time.Time `json:"after,omitempty"`
+	Before *time.Time `json:"before,omitempty"`
+}
+
+// PaginationConditions holds filter + pagination controls for list queries.
+// All scalar fields are pointers — nil means "not provided" and the default is applied.
+//
+// Filters use per-endpoint allowlists enforced by Apply, so unknown columns
+// are silently dropped (never injected into SQL).
 type PaginationConditions struct {
-	Limit         *int       `json:"limit"`
-	Offset        *int       `json:"offset"`
-	SortBy        *string    `json:"sortBy"`
-	Order         *string    `json:"order"`         // "ASC" or "DESC"
-	CreatedAfter  *time.Time `json:"createdAfter"`  // filter: created_at > value
-	CreatedBefore *time.Time `json:"createdBefore"` // filter: created_at < value
-	UpdatedAfter  *time.Time `json:"updatedAfter"`  // filter: updated_at > value
-	UpdatedBefore *time.Time `json:"updatedBefore"` // filter: updated_at < value
+	Limit  *int    `json:"limit"`
+	Offset *int    `json:"offset"`
+	SortBy *string `json:"sortBy"`
+	Order  *string `json:"order"` // "ASC" or "DESC"
+
+	// ColumnFilters maps a snake_case column name → substring to match.
+	// Produces a parameterised "col ILIKE '%value%' ESCAPE '\'" clause.
+	ColumnFilters map[string]string `json:"columnFilters,omitempty"`
+
+	// DateFilters maps a snake_case column name → DateRange.
+	// Produces "col >= $n" and/or "col <= $n" clauses.
+	DateFilters map[string]DateRange `json:"dateFilters,omitempty"`
+}
+
+// AllowedColumns declares the per-endpoint whitelists for filter / sort grammar.
+// Every list endpoint must define at least one Sortable column.
+type AllowedColumns struct {
+	// Sortable is the whitelist for ORDER BY. If "updated_at" is present it is
+	// used as the default when no sortBy is supplied; otherwise Sortable[0] wins.
+	Sortable []string
+	// Searchable lists columns that accept `?f.<col>=needle` ILIKE contains filters.
+	// Only string / text columns belong here.
+	Searchable []string
+	// DateRange lists columns that accept `?dateFrom.<col>` / `?dateTo.<col>`
+	// range filters. Only timestamp columns belong here.
+	DateRange []string
 }
 
 // ResolvedLimit returns the effective page size applying defaults and clamping.
@@ -40,9 +69,8 @@ func (p PaginationConditions) ResolvedOffset() int {
 // AppliedPagination is the resolved form of PaginationConditions ready for pgx queries.
 type AppliedPagination struct {
 	// WhereClauses are extra conditions to AND into the base WHERE clause.
-	// Positional parameters start at $1.
 	WhereClauses []string
-	// FilterArgs are the argument values for WhereClauses.
+	// FilterArgs are the argument values for WhereClauses in positional order.
 	FilterArgs []any
 	// SortBy is the validated, safe column name.
 	SortBy string
@@ -55,6 +83,9 @@ type AppliedPagination struct {
 }
 
 // WhereSQL injects the filter conditions into baseWhere with AND.
+//
+// baseWhere must be a static, trusted expression (e.g. "deleted_at IS NULL",
+// "1=1"). It is never parameterised here.
 func (ap AppliedPagination) WhereSQL(baseWhere string) string {
 	where := baseWhere
 	for _, w := range ap.WhereClauses {
@@ -63,9 +94,11 @@ func (ap AppliedPagination) WhereSQL(baseWhere string) string {
 	return where
 }
 
-// TailSQL returns the ORDER BY / LIMIT / OFFSET clause.
-// baseArgIdx is the number of positional args already used in the query before
-// the filter args (typically 0 for most list queries).
+// TailSQL returns the ORDER BY / LIMIT / OFFSET clause and its two args.
+//
+// baseArgIdx is the number of positional args the query already uses before
+// the filter args (typically 0 for list endpoints). The returned placeholders
+// are numbered after FilterArgs so the caller can append both slices safely.
 func (ap AppliedPagination) TailSQL(baseArgIdx int) (sql string, args []any) {
 	limitIdx := baseArgIdx + len(ap.FilterArgs) + 1
 	offsetIdx := limitIdx + 1
@@ -75,42 +108,59 @@ func (ap AppliedPagination) TailSQL(baseArgIdx int) (sql string, args []any) {
 	return
 }
 
-// Apply resolves PaginationConditions into SQL fragments ready for a pgx query.
-// allowedSortCols is the whitelist for the sortBy param; the first entry is the
-// default sort column.
-func (p PaginationConditions) Apply(allowedSortCols []string) AppliedPagination {
+// Apply resolves PaginationConditions into SQL fragments given per-endpoint allowlists.
+// Panics if Sortable is empty — every list endpoint must declare at least one sortable column.
+func (p PaginationConditions) Apply(allowed AllowedColumns) AppliedPagination {
+	if len(allowed.Sortable) == 0 {
+		panic("pagination: AllowedColumns.Sortable must have at least one column")
+	}
+
 	ap := AppliedPagination{
-		SortBy: allowedSortCols[0],
+		SortBy: defaultSortColumn(allowed.Sortable),
 		Order:  "DESC",
 		Limit:  p.ResolvedLimit(),
 		Offset: p.ResolvedOffset(),
 	}
 
+	searchable := asSet(allowed.Searchable)
+	dateable := asSet(allowed.DateRange)
+
 	idx := 0
 
-	if p.CreatedAfter != nil {
+	// ILIKE contains filters — iterate in sorted column order for deterministic SQL.
+	for _, col := range sortedStringKeys(p.ColumnFilters) {
+		if _, ok := searchable[col]; !ok {
+			continue // unknown column; defensive against forged query strings.
+		}
+		needle := strings.TrimSpace(p.ColumnFilters[col])
+		if needle == "" {
+			continue
+		}
 		idx++
-		ap.WhereClauses = append(ap.WhereClauses, fmt.Sprintf("created_at > $%d", idx))
-		ap.FilterArgs = append(ap.FilterArgs, *p.CreatedAfter)
+		ap.WhereClauses = append(ap.WhereClauses, fmt.Sprintf(`%s ILIKE $%d ESCAPE '\'`, col, idx))
+		ap.FilterArgs = append(ap.FilterArgs, "%"+escapeLike(needle)+"%")
 	}
-	if p.CreatedBefore != nil {
-		idx++
-		ap.WhereClauses = append(ap.WhereClauses, fmt.Sprintf("created_at < $%d", idx))
-		ap.FilterArgs = append(ap.FilterArgs, *p.CreatedBefore)
-	}
-	if p.UpdatedAfter != nil {
-		idx++
-		ap.WhereClauses = append(ap.WhereClauses, fmt.Sprintf("updated_at > $%d", idx))
-		ap.FilterArgs = append(ap.FilterArgs, *p.UpdatedAfter)
-	}
-	if p.UpdatedBefore != nil {
-		idx++
-		ap.WhereClauses = append(ap.WhereClauses, fmt.Sprintf("updated_at < $%d", idx))
-		ap.FilterArgs = append(ap.FilterArgs, *p.UpdatedBefore)
+
+	// Date range filters — iterate in sorted column order for deterministic SQL.
+	for _, col := range sortedDateKeys(p.DateFilters) {
+		if _, ok := dateable[col]; !ok {
+			continue
+		}
+		dr := p.DateFilters[col]
+		if dr.After != nil {
+			idx++
+			ap.WhereClauses = append(ap.WhereClauses, fmt.Sprintf("%s >= $%d", col, idx))
+			ap.FilterArgs = append(ap.FilterArgs, *dr.After)
+		}
+		if dr.Before != nil {
+			idx++
+			ap.WhereClauses = append(ap.WhereClauses, fmt.Sprintf("%s <= $%d", col, idx))
+			ap.FilterArgs = append(ap.FilterArgs, *dr.Before)
+		}
 	}
 
 	if p.SortBy != nil {
-		for _, col := range allowedSortCols {
+		for _, col := range allowed.Sortable {
 			if strings.EqualFold(*p.SortBy, col) {
 				ap.SortBy = col
 				break
@@ -124,10 +174,64 @@ func (p PaginationConditions) Apply(allowedSortCols []string) AppliedPagination 
 	return ap
 }
 
+// defaultSortColumn picks "updated_at" when sortable, else the first entry.
+// Rationale: most admin tables surface the most recently touched rows first.
+func defaultSortColumn(sortable []string) string {
+	for _, c := range sortable {
+		if c == "updated_at" {
+			return c
+		}
+	}
+	return sortable[0]
+}
+
+func asSet(cols []string) map[string]struct{} {
+	m := make(map[string]struct{}, len(cols))
+	for _, c := range cols {
+		m[c] = struct{}{}
+	}
+	return m
+}
+
+func sortedStringKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func sortedDateKeys(m map[string]DateRange) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// escapeLike backslash-escapes the PostgreSQL ILIKE wildcards so user input
+// behaves as a literal substring match. Paired with `ESCAPE '\'` in the SQL.
+func escapeLike(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `%`, `\%`)
+	s = strings.ReplaceAll(s, `_`, `\_`)
+	return s
+}
+
 // ParseFromQuery reads PaginationConditions from HTTP query parameters.
 //
-//	GET /resource?limit=20&offset=40&sortBy=created_at&order=DESC
-//	GET /resource?createdAfter=2024-01-01T00:00:00Z&createdBefore=2024-12-31T23:59:59Z
+// Grammar:
+//
+//	?limit=20&offset=40
+//	?sortBy=updated_at&order=desc
+//	?f.<col>=needle            → ILIKE '%needle%' on col (contains)
+//	?dateFrom.<col>=<RFC3339>  → col >= ts
+//	?dateTo.<col>=<RFC3339>    → col <= ts
+//
+// Unknown columns are kept here but dropped by Apply against the per-endpoint
+// allowlist, so there's no way to inject arbitrary SQL.
 func ParseFromQuery(r *http.Request) PaginationConditions {
 	q := r.URL.Query()
 	p := PaginationConditions{}
@@ -148,24 +252,51 @@ func ParseFromQuery(r *http.Request) PaginationConditions {
 	if v := q.Get("order"); v != "" {
 		p.Order = &v
 	}
-	if v := q.Get("createdAfter"); v != "" {
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
-			p.CreatedAfter = &t
+
+	for key, values := range q {
+		if len(values) == 0 || values[0] == "" {
+			continue
 		}
-	}
-	if v := q.Get("createdBefore"); v != "" {
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
-			p.CreatedBefore = &t
-		}
-	}
-	if v := q.Get("updatedAfter"); v != "" {
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
-			p.UpdatedAfter = &t
-		}
-	}
-	if v := q.Get("updatedBefore"); v != "" {
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
-			p.UpdatedBefore = &t
+		switch {
+		case strings.HasPrefix(key, "f."):
+			col := strings.TrimPrefix(key, "f.")
+			if col == "" {
+				continue
+			}
+			if p.ColumnFilters == nil {
+				p.ColumnFilters = make(map[string]string)
+			}
+			p.ColumnFilters[col] = values[0]
+		case strings.HasPrefix(key, "dateFrom."):
+			col := strings.TrimPrefix(key, "dateFrom.")
+			if col == "" {
+				continue
+			}
+			t, err := time.Parse(time.RFC3339, values[0])
+			if err != nil {
+				continue
+			}
+			if p.DateFilters == nil {
+				p.DateFilters = make(map[string]DateRange)
+			}
+			dr := p.DateFilters[col]
+			dr.After = &t
+			p.DateFilters[col] = dr
+		case strings.HasPrefix(key, "dateTo."):
+			col := strings.TrimPrefix(key, "dateTo.")
+			if col == "" {
+				continue
+			}
+			t, err := time.Parse(time.RFC3339, values[0])
+			if err != nil {
+				continue
+			}
+			if p.DateFilters == nil {
+				p.DateFilters = make(map[string]DateRange)
+			}
+			dr := p.DateFilters[col]
+			dr.Before = &t
+			p.DateFilters[col] = dr
 		}
 	}
 

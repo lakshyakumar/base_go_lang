@@ -77,10 +77,15 @@ func (r *roleRepoImpl) GetRoleBySlug(ctx context.Context, slug string) (*models.
 	return &role, nil
 }
 
-var roleAllowedSortCols = []string{"created_at", "updated_at", "slug", "name"}
+// roleAllowedColumns declares which role columns participate in filter / sort grammar.
+var roleAllowedColumns = params.AllowedColumns{
+	Sortable:   []string{"updated_at", "created_at", "slug", "name"},
+	Searchable: []string{"slug", "name", "description"},
+	DateRange:  []string{"created_at", "updated_at"},
+}
 
 func (r *roleRepoImpl) GetRoles(ctx context.Context, p params.PaginationConditions) ([]models.Role, int64, error) {
-	ap := p.Apply(roleAllowedSortCols)
+	ap := p.Apply(roleAllowedColumns)
 	where := ap.WhereSQL("1=1")
 
 	var total int64

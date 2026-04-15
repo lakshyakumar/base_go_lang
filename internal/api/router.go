@@ -20,6 +20,7 @@ type RouterConfig struct {
 	UserHandler       *handlers.UserHandler
 	AuthHandler       *handlers.AuthHandler
 	RoleHandler       *handlers.RoleHandler
+	CurrencyHandler   *handlers.CurrencyHandler
 	AuthMiddleware    func(http.Handler) http.Handler
 	PermissionService service.PermissionService
 	GlobalLimiter     *middlewares.RateLimiter
@@ -57,6 +58,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		registerUserRoutes(r, cfg.UserHandler, cfg.AuthMiddleware, cfg.PermissionService)
 		registerAuthRoutes(r, cfg.AuthHandler, cfg.UserHandler, cfg.AuthMiddleware, cfg.AuthLimiter)
 		registerRoleRoutes(r, cfg.RoleHandler, cfg.AuthMiddleware, cfg.PermissionService)
+		registerCurrencyRoutes(r, cfg.CurrencyHandler, cfg.AuthMiddleware)
 	})
 
 	if cfg.Env != "production" && cfg.Env != "prod" {

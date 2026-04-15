@@ -117,6 +117,8 @@ func (r *ServiceRegistry) newService(serviceID string) interface{} {
 			r.GetAppConfigService(),
 			r.permissionCache,
 		)
+	case CURRENCY_SERVICE:
+		return NewCurrencyService(repository.NewCurrencyRepo(r.DB))
 	default:
 		panic("ServiceRegistry.newService: unknown service: " + serviceID)
 	}

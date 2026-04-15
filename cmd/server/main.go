@@ -88,6 +88,7 @@ func startServer(cfg *config.Config, reg *registry.Registry) {
 		UserHandler:       reg.GetUserHandler(),
 		AuthHandler:       reg.GetAuthHandler(),
 		RoleHandler:       reg.GetRoleHandler(),
+		CurrencyHandler:   reg.GetCurrencyHandler(),
 		AuthMiddleware:    reg.GetAuthMiddleware(),
 		PermissionService: reg.Services.GetPermissionService(),
 		GlobalLimiter:     reg.GetGlobalLimiter(),

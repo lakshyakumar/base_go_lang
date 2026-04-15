@@ -11,4 +11,5 @@ const (
 	EMAIL_SERVICE         = "email"
 	ROLE_SERVICE          = "role"
 	PERMISSION_SERVICE    = "permission"
+	CURRENCY_SERVICE      = "currency"
 )

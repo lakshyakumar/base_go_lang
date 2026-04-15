@@ -75,6 +75,29 @@ definitions:
       user:
         $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.UserResponse'
     type: object
+  github_com_base_go_lang_backend_internal_api_params.CurrencyResponse:
+    properties:
+      code:
+        type: string
+      createdAt:
+        type: string
+      decimals:
+        type: integer
+      id:
+        type: string
+      logoUrl:
+        type: string
+      name:
+        type: string
+      network:
+        description: nil for fiat
+        type: string
+      type:
+        description: '"fiat" | "crypto" | "token"'
+        type: string
+      updatedAt:
+        type: string
+    type: object
   github_com_base_go_lang_backend_internal_api_params.ForgotPasswordRequest:
     properties:
       email:
@@ -132,6 +155,19 @@ definitions:
         items:
           $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.AppConfigItem'
         type: array
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.ListCurrenciesResponse:
+    properties:
+      currencies:
+        items:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.CurrencyResponse'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
     type: object
   github_com_base_go_lang_backend_internal_api_params.ListPermissionsResponse:
     properties:
@@ -760,6 +796,84 @@ paths:
       summary: Get config by key
       tags:
       - config
+  /currencies:
+    get:
+      description: Returns the paginated currency catalogue. Supports column filters
+        (f.<col>=needle) and date ranges (dateFrom.<col>, dateTo.<col>). Default sort
+        is updated_at DESC.
+      parameters:
+      - description: Page size (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      - description: Row offset (default 0)
+        in: query
+        name: offset
+        type: integer
+      - description: 'Sort column (one of: updated_at, created_at, code, name, type)'
+        in: query
+        name: sortBy
+        type: string
+      - description: asc | desc (default desc)
+        in: query
+        name: order
+        type: string
+      - description: Contains filter on code
+        in: query
+        name: f.code
+        type: string
+      - description: Contains filter on name
+        in: query
+        name: f.name
+        type: string
+      - description: Contains filter on type
+        in: query
+        name: f.type
+        type: string
+      - description: Contains filter on network
+        in: query
+        name: f.network
+        type: string
+      - description: RFC3339 — created_at >= value
+        in: query
+        name: dateFrom.created_at
+        type: string
+      - description: RFC3339 — created_at <= value
+        in: query
+        name: dateTo.created_at
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.ListCurrenciesResponse'
+      security:
+      - BearerAuth: []
+      summary: List currencies
+      tags:
+      - currencies
+  /currencies/{id}:
+    get:
+      parameters:
+      - description: Currency UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.CurrencyResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a currency by ID
+      tags:
+      - currencies
   /health:
     get:
       description: Returns OK while the process is alive. Does not probe any dependency.
