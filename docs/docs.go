@@ -2166,7 +2166,7 @@ var SwaggerInfo = &swag.Spec{
 	Host:             "localhost:8080",
 	BasePath:         "/api/v1",
 	Schemes:          []string{"http", "https"},
-	Title:            "stableBridge API",
+	Title:            "base_go_lang API",
 	Description:      "Crypto payment rail backend — deposit address generation, webhook handling, internal ledger.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,

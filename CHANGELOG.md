@@ -9,6 +9,56 @@ and this project adheres to [Conventional Commits](https://www.conventionalcommi
 
 ## [Unreleased]
 
+### feat: auth, RBAC, activity log, rate limiting, email — Phase 0 completion
+
+**Auth**
+- `feat(auth)`: JWT-based auth — short-lived access tokens (HS256, `ACCESS_TOKEN_EXPIRY_MINUTES`, `token_type=access` claim) + rotating refresh tokens with family tracking (`family_id`, `parent_id`, `revoked_at`, `replaced_by`) and reuse detection — presenting a consumed token revokes the entire family
+- `feat(auth)`: signup with email-OTP verification — `POST /auth/signup` → `POST /auth/signup/verify`; OTPs hashed at rest (SHA-256), single-use via `consumed_at`, TTL enforced
+- `feat(auth)`: login / refresh / logout / `GET /auth/me` endpoints; `AuthMiddleware` verifies Bearer JWTs and injects `UserIDKey` + `RolesKey` into request context
+- `feat(auth)`: password-reset flow via OTP — `POST /users/password-reset` + `POST /users/password-reset/confirm`
+
+**RBAC**
+- `feat(rbac)`: roles + permissions + join tables (`roles`, `permissions`, `role_permissions`, `user_roles`); canonical permission catalogue in `permissions_seed.go`
+- `feat(rbac)`: `RoleService.SeedSystemRoles` creates SuperAdmin (`*` sentinel), Admin, and User on every startup; `ApplyConfigToggles` toggles role rows from `app_configs.ROLE_*_ENABLED`
+- `feat(rbac)`: `PermissionService.HasPermission` — cache-backed resolution with SuperAdmin short-circuit via `*` sentinel; in-memory `sync.Map` cache with `PERMISSION_CACHE_TTL_MINUTES` TTL, invalidated on role-assignment and role-permission edits
+- `feat(rbac)`: `RequirePermission(resource, action)` middleware for route-level gates; used across `/users`, `/roles`, `/permissions`
+
+**Activity log**
+- `feat(activity-log)`: `activity_logs` table + `ActivityLogger` middleware composed **inside** `AuthMiddleware` so it can read `UserIDKey`; records every non-GET/HEAD/OPTIONS request on a detached `context.WithTimeout(context.Background(), 5s)` so audit writes can't extend latency or fail the response
+- `feat(activity-log)`: single permission-aware endpoint `GET /api/v1/activities` — scope decided from caller's `activities:list` permission (own vs. all vs. `?userId=<uuid>`); consolidates three prior routes (`/me/activities`, `/users/{id}/activities`, `/activities`) into one
+- `feat(activity-log)`: pagination grammar reused from `params.PaginationConditions` — `?limit`, `?offset`, `?sortBy`, `?order`, `?f.<col>=`, `?dateFrom.<col>=`, `?dateTo.<col>=`
+
+**Users + roles + currencies**
+- `feat(users)`: user CRUD, `/users/me`, update-me, change-password; admin-scoped reads gated by `users:list` permission
+- `feat(roles)`: role CRUD, `AssignRole` / `RevokeRole`, `/permissions` listing
+- `feat(currencies)`: read-only `GET /currencies` backed by the seeded `currencies` table
+- `feat(email)`: `EmailService` with fail-fast `VerifySMTP()` on startup; transactional sends for OTPs
+
+**Infra**
+- `feat(rate-limit)`: per-IP token-bucket limiter via `golang.org/x/time/rate` — global limiter on every route (`RATE_LIMIT_GLOBAL_RATE`/`BURST`) + stricter auth-path limiter inside `/auth/*` (`RATE_LIMIT_AUTH_RATE`/`BURST`)
+- `feat(response)`: shared `writeSuccess` / `writeError` envelope (`{success, data, error, requestId}`) with correlation ID from `InjectRequestID`
+- `feat(api)`: versioned API surface — every domain mounted under `/api/v1`; health endpoints stay at root for LB/k8s probes
+- `feat(migrations)`: Goose Go migrations for `users`, `user_tokens`, `refresh_tokens`, `roles`, `permissions`, `role_permissions`, `user_roles`, `activity_logs`
+- `feat(money)`: `*big.Int` helpers in `internal/service/money.go` — parse / format by decimals, no floats anywhere in financial code paths
+
+### refactor: consolidate activity-log routes into one permission-aware endpoint
+
+- `refactor(activity-log)`: removed `/me/activities` and `/users/{userId}/activities`; `GET /api/v1/activities` now returns the caller's own log by default and every user's log (or `?userId=<uuid>` scoped) when the caller has `activities:list` — non-admin callers passing `?userId` for another user receive `403 PERMISSION_DENIED` to avoid silent scope-narrowing. Handler performs the permission check directly (instead of `RequirePermission` middleware) since the response scope depends on it.
+
+### test
+
+- `test(auth)`: handler + service coverage for signup / verify / login / refresh / logout / me
+- `test(rbac)`: `PermissionService.HasPermission` (cache hit / miss, SuperAdmin short-circuit), `RoleService.SeedSystemRoles` (idempotent re-run), `RequirePermission` middleware (allow / deny / service-error)
+- `test(activity-log)`: 11-row matrix covering auth gate (missing / malformed user ID), non-admin scoping, non-admin-other-user 403, admin list-all, admin scoped-to-target, bad `?userId` → 400, permission-service error → 500, service error → 500
+- `test(middleware)`: `ActivityLogger` skips GET/HEAD/OPTIONS, skips anonymous requests, swallows record errors
+- `test(rate-limit)`: per-IP bucket fill / drain / refill
+
+### chore
+
+- `chore(registry)`: `Startup(ctx)` now runs five ordered steps — `VerifySMTP` → `SyncFromEnv` → `RegisterAll` permissions → `SeedSystemRoles` → `ApplyConfigToggles`; order matters because roles reference permissions
+
+---
+
 ### feat: UUID IDs, Swagger docs, integration test timing
 
 - `feat(models)`: `NewBaseModel()` constructor — generates a random `uuid.UUID` via `uuid.New()` in Go before insert; DB columns retain `DEFAULT gen_random_uuid()` as a fallback

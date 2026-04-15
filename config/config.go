@@ -58,7 +58,7 @@ type Config struct {
 	WebhookProcessorIntervalSecs int `env:"WEBHOOK_PROCESSOR_INTERVAL_SECS" envDefault:"10"`
 
 	// ── Application ──────────────────────────────────────────────────────────
-	// APP_URL is the public base URL of the backend (e.g. https://api.stablebridge.com).
+	// APP_URL is the public base URL of the backend (e.g. https://api.base_go_lang.com).
 	// Used to build verification and password-reset links in emails.
 	AppURL string `env:"APP_URL" envDefault:"http://localhost:8080"`
 

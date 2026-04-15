@@ -6,7 +6,7 @@
     "swagger": "2.0",
     "info": {
         "description": "Crypto payment rail backend — deposit address generation, webhook handling, internal ledger.",
-        "title": "stableBridge API",
+        "title": "base_go_lang API",
         "contact": {},
         "version": "0.1.0"
     },

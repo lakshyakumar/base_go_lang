@@ -59,11 +59,11 @@ func (s *emailServiceImpl) VerifySMTP() error {
 
 func (s *emailServiceImpl) SendPasswordResetEmail(_ context.Context, to, rawToken string) error {
 	resetLink := fmt.Sprintf("%s/auth/reset-password?token=%s", s.appURL, rawToken)
-	subject := "Reset your stableBridge password"
+	subject := "Reset your base_go_lang password"
 	html := fmt.Sprintf(`<!DOCTYPE html>
 <html>
 <body style="font-family: Arial, sans-serif; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-  <h2 style="color: #1a1a2e;">stableBridge</h2>
+  <h2 style="color: #1a1a2e;">base_go_lang</h2>
   <p>Hi,</p>
   <p>We received a request to reset your password. Click the button below to set a new password:</p>
   <p style="text-align: center; margin: 30px 0;">
@@ -74,7 +74,7 @@ func (s *emailServiceImpl) SendPasswordResetEmail(_ context.Context, to, rawToke
   </p>
   <p style="font-size: 13px; color: #666;">This link expires in 30 minutes. If you did not request this, please ignore this email.</p>
   <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
-  <p style="font-size: 12px; color: #999;">&mdash; stableBridge Team</p>
+  <p style="font-size: 12px; color: #999;">&mdash; base_go_lang Team</p>
 </body>
 </html>`, resetLink, resetLink, resetLink)
 
@@ -88,13 +88,13 @@ func (s *emailServiceImpl) SendPasswordResetEmail(_ context.Context, to, rawToke
 
 func (s *emailServiceImpl) SendEmailVerificationEmail(_ context.Context, to, rawToken string) error {
 	verifyLink := fmt.Sprintf("%s/auth/verify-email/%s", s.appURL, rawToken)
-	subject := "Verify your stableBridge email"
+	subject := "Verify your base_go_lang email"
 	html := fmt.Sprintf(`<!DOCTYPE html>
 <html>
 <body style="font-family: Arial, sans-serif; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-  <h2 style="color: #1a1a2e;">stableBridge</h2>
+  <h2 style="color: #1a1a2e;">base_go_lang</h2>
   <p>Hi,</p>
-  <p>Welcome to stableBridge! Please verify your email address by clicking the button below:</p>
+  <p>Welcome to base_go_lang! Please verify your email address by clicking the button below:</p>
   <p style="text-align: center; margin: 30px 0;">
     <a href="%s" style="background-color: #1a1a2e; color: #ffffff; padding: 12px 32px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Verify Email</a>
   </p>
@@ -103,7 +103,7 @@ func (s *emailServiceImpl) SendEmailVerificationEmail(_ context.Context, to, raw
   </p>
   <p style="font-size: 13px; color: #666;">This link expires in 30 minutes.</p>
   <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
-  <p style="font-size: 12px; color: #999;">&mdash; stableBridge Team</p>
+  <p style="font-size: 12px; color: #999;">&mdash; base_go_lang Team</p>
 </body>
 </html>`, verifyLink, verifyLink, verifyLink)
 
@@ -116,11 +116,11 @@ func (s *emailServiceImpl) SendEmailVerificationEmail(_ context.Context, to, raw
 }
 
 func (s *emailServiceImpl) SendLoginOTPEmail(_ context.Context, to, otp string) error {
-	subject := "Your stableBridge login code"
+	subject := "Your base_go_lang login code"
 	html := fmt.Sprintf(`<!DOCTYPE html>
 <html>
 <body style="font-family: Arial, sans-serif; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-  <h2 style="color: #1a1a2e;">stableBridge</h2>
+  <h2 style="color: #1a1a2e;">base_go_lang</h2>
   <p>Hi,</p>
   <p>Your login verification code is:</p>
   <p style="text-align: center; margin: 30px 0;">
@@ -128,7 +128,7 @@ func (s *emailServiceImpl) SendLoginOTPEmail(_ context.Context, to, otp string) 
   </p>
   <p style="font-size: 13px; color: #666;">This code expires in 5 minutes. If you did not attempt to log in, please ignore this email.</p>
   <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
-  <p style="font-size: 12px; color: #999;">&mdash; stableBridge Team</p>
+  <p style="font-size: 12px; color: #999;">&mdash; base_go_lang Team</p>
 </body>
 </html>`, otp)
 

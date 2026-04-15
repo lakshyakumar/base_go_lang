@@ -1,4 +1,4 @@
-// @title           stableBridge API
+// @title           base_go_lang API
 // @version         0.1.0
 // @description     Crypto payment rail backend — deposit address generation, webhook handling, internal ledger.
 // @host            localhost:8080
