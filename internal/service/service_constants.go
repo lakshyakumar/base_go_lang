@@ -8,4 +8,5 @@ const (
 	USER_TOKEN_SERVICE    = "user_token"
 	REFRESH_TOKEN_SERVICE = "refresh_token"
 	AUTH_SERVICE          = "auth"
+	EMAIL_SERVICE         = "email"
 )

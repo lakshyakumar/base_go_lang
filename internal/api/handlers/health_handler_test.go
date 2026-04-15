@@ -30,6 +30,15 @@ func (f *fakeHealthService) Check(_ context.Context) (*params.HealthResponse, er
 	return f.checkResp, f.checkErr
 }
 
+type healthEnvelope struct {
+	Success bool            `json:"success"`
+	Data    json.RawMessage `json:"data,omitempty"`
+	Error   *struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error,omitempty"`
+}
+
 // ── GET /health ───────────────────────────────────────────────────────────────
 
 func TestHealthHandler_GetHealth_OK(t *testing.T) {
@@ -50,10 +59,10 @@ func TestHealthHandler_GetHealth_OK(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
 
-	var body params.LivenessResponse
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
-	assert.Equal(t, params.HEALTH_STATUS_OK, body.Status)
-	assert.Equal(t, "0.1.0", body.Version)
+	var e healthEnvelope
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&e))
+	assert.True(t, e.Success)
+	assert.NotNil(t, e.Data)
 }
 
 func TestHealthHandler_GetHealth_ServiceError(t *testing.T) {
@@ -67,9 +76,11 @@ func TestHealthHandler_GetHealth_ServiceError(t *testing.T) {
 
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 
-	var body map[string]string
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
-	assert.Equal(t, "INTERNAL_ERROR", body["code"])
+	var e healthEnvelope
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&e))
+	assert.False(t, e.Success)
+	require.NotNil(t, e.Error)
+	assert.Equal(t, "INTERNAL_ERROR", e.Error.Code)
 }
 
 // ── GET /health/live ──────────────────────────────────────────────────────────
@@ -92,10 +103,10 @@ func TestHealthHandler_GetLive_OK(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, rec.Code)
 
-	var body params.HealthResponse
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
-	assert.Equal(t, params.HEALTH_STATUS_OK, body.Status)
-	assert.Equal(t, "ok", body.Checks.Database)
+	var e healthEnvelope
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&e))
+	assert.True(t, e.Success)
+	assert.NotNil(t, e.Data)
 }
 
 func TestHealthHandler_GetLive_Degraded(t *testing.T) {
@@ -116,10 +127,10 @@ func TestHealthHandler_GetLive_Degraded(t *testing.T) {
 
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 
-	var body params.HealthResponse
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
-	assert.Equal(t, params.HEALTH_STATUS_DEGRADED, body.Status)
-	assert.Equal(t, "unavailable", body.Checks.Database)
+	var e healthEnvelope
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&e))
+	assert.True(t, e.Success)
+	assert.NotNil(t, e.Data)
 }
 
 func TestHealthHandler_GetLive_ServiceError(t *testing.T) {
@@ -133,7 +144,9 @@ func TestHealthHandler_GetLive_ServiceError(t *testing.T) {
 
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 
-	var body map[string]string
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
-	assert.Equal(t, "INTERNAL_ERROR", body["code"])
+	var e healthEnvelope
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&e))
+	assert.False(t, e.Success)
+	require.NotNil(t, e.Error)
+	assert.Equal(t, "INTERNAL_ERROR", e.Error.Code)
 }

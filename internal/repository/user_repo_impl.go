@@ -219,3 +219,35 @@ func (r *userRepoImpl) IncrementFailedLoginAttempts(ctx context.Context, id uuid
 	}
 	return nil
 }
+
+func (r *userRepoImpl) VerifyUserEmail(ctx context.Context, id uuid.UUID) error {
+	tag, err := r.db.Exec(ctx, `
+		UPDATE users
+		SET email_status = 'verified', updated_at = NOW()
+		WHERE id = $1 AND deleted_at IS NULL
+	`, id)
+	if err != nil {
+		logger.Log.Errorf("userRepoImpl -> VerifyUserEmail: %v", err)
+		return fmt.Errorf("userRepoImpl -> VerifyUserEmail: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *userRepoImpl) UpdatePasswordHash(ctx context.Context, id uuid.UUID, passwordHash string) error {
+	tag, err := r.db.Exec(ctx, `
+		UPDATE users
+		SET password_hash = $2, updated_at = NOW()
+		WHERE id = $1 AND deleted_at IS NULL
+	`, id, passwordHash)
+	if err != nil {
+		logger.Log.Errorf("userRepoImpl -> UpdatePasswordHash: %v", err)
+		return fmt.Errorf("userRepoImpl -> UpdatePasswordHash: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}

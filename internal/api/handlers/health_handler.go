@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.com/base_go_lang/backend/internal/api/params"
@@ -32,10 +31,10 @@ func (h *HealthHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.healthService.Liveness(r.Context())
 	if err != nil {
 		logger.Log.Errorf("HealthHandler -> GetHealth: service error: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL_ERROR", "liveness check failed"))
+		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "liveness check failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, resp)
+	writeSuccess(w, r, http.StatusOK, resp)
 }
 
 // GetLive godoc
@@ -52,7 +51,7 @@ func (h *HealthHandler) GetLive(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.healthService.Check(r.Context())
 	if err != nil {
 		logger.Log.Errorf("HealthHandler -> GetLive: service error: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL_ERROR", "readiness check failed"))
+		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "readiness check failed")
 		return
 	}
 
@@ -61,17 +60,5 @@ func (h *HealthHandler) GetLive(w http.ResponseWriter, r *http.Request) {
 		statusCode = http.StatusServiceUnavailable
 	}
 
-	writeJSON(w, statusCode, resp)
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
-		logger.Log.Errorf("writeJSON: failed to encode response: %v", err)
-	}
-}
-
-func errorBody(code, message string) map[string]string {
-	return map[string]string{"code": code, "message": message}
+	writeSuccess(w, r, statusCode, resp)
 }

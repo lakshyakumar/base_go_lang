@@ -23,7 +23,7 @@ func AuthMiddleware(authSvc service.AuthService, jwtSecret []byte) func(http.Han
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			raw := extractBearerToken(r)
 			if raw == "" {
-				http.Error(w, `{"code":"UNAUTHORIZED","message":"missing access token"}`, http.StatusUnauthorized)
+				http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"missing access token"}}`, http.StatusUnauthorized)
 				return
 			}
 
@@ -33,24 +33,24 @@ func AuthMiddleware(authSvc service.AuthService, jwtSecret []byte) func(http.Han
 				if errors.Is(err, jwt.ErrTokenExpired) {
 					resp, refreshErr := authSvc.Refresh(r.Context(), w, r)
 					if refreshErr != nil {
-						http.Error(w, `{"code":"UNAUTHORIZED","message":"session expired"}`, http.StatusUnauthorized)
+						http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"session expired"}}`, http.StatusUnauthorized)
 						return
 					}
 					// Re-parse the new access token to get the userID for the context.
 					claims, err = parseAccessToken(resp.AccessToken, jwtSecret)
 					if err != nil {
-						http.Error(w, `{"code":"UNAUTHORIZED","message":"session expired"}`, http.StatusUnauthorized)
+						http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"session expired"}}`, http.StatusUnauthorized)
 						return
 					}
 				} else {
-					http.Error(w, `{"code":"UNAUTHORIZED","message":"invalid access token"}`, http.StatusUnauthorized)
+					http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"invalid access token"}}`, http.StatusUnauthorized)
 					return
 				}
 			}
 
 			userID, ok := claims["sub"].(string)
 			if !ok || userID == "" {
-				http.Error(w, `{"code":"UNAUTHORIZED","message":"invalid token claims"}`, http.StatusUnauthorized)
+				http.Error(w, `{"success":false,"error":{"code":"UNAUTHORIZED","message":"invalid token claims"}}`, http.StatusUnauthorized)
 				return
 			}
 

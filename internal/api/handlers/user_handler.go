@@ -38,21 +38,21 @@ func NewUserHandler(userService service.UserService) *UserHandler {
 func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	var req params.CreateUserRequest
 	if err := validators.BindAndValidate(r, &req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody("VALIDATION_ERROR", err.Error()))
+		writeValidationError(w, r, err)
 		return
 	}
 
 	resp, err := h.userService.CreateUser(r.Context(), &req)
 	if err != nil {
 		if errors.Is(err, repository.ErrEmailAlreadyExists) {
-			writeJSON(w, http.StatusConflict, errorBody("CONFLICT", "email already registered"))
+			writeError(w, r, http.StatusConflict, "CONFLICT", "email already registered")
 			return
 		}
 		logger.Log.Errorf("UserHandler -> CreateUser: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL_ERROR", "failed to create user"))
+		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to create user")
 		return
 	}
-	writeJSON(w, http.StatusCreated, resp)
+	writeSuccess(w, r, http.StatusCreated, resp)
 }
 
 // GetUser godoc
@@ -71,14 +71,14 @@ func (h *UserHandler) GetUser(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.userService.GetUser(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
-			writeJSON(w, http.StatusNotFound, errorBody("NOT_FOUND", "user not found"))
+			writeError(w, r, http.StatusNotFound, "NOT_FOUND", "user not found")
 			return
 		}
 		logger.Log.Errorf("UserHandler -> GetUser: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL_ERROR", "failed to get user"))
+		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to get user")
 		return
 	}
-	writeJSON(w, http.StatusOK, resp)
+	writeSuccess(w, r, http.StatusOK, resp)
 }
 
 // GetUsers godoc
@@ -97,10 +97,10 @@ func (h *UserHandler) GetUsers(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.userService.GetUsers(r.Context(), p)
 	if err != nil {
 		logger.Log.Errorf("UserHandler -> GetUsers: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL_ERROR", "failed to list users"))
+		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to list users")
 		return
 	}
-	writeJSON(w, http.StatusOK, resp)
+	writeSuccess(w, r, http.StatusOK, resp)
 }
 
 // UpdateUser godoc
@@ -122,21 +122,21 @@ func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 
 	var req params.UpdateUserRequest
 	if err := validators.BindAndValidate(r, &req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody("VALIDATION_ERROR", err.Error()))
+		writeValidationError(w, r, err)
 		return
 	}
 
 	resp, err := h.userService.UpdateUser(r.Context(), id, &req)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
-			writeJSON(w, http.StatusNotFound, errorBody("NOT_FOUND", "user not found"))
+			writeError(w, r, http.StatusNotFound, "NOT_FOUND", "user not found")
 			return
 		}
 		logger.Log.Errorf("UserHandler -> UpdateUser: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL_ERROR", "failed to update user"))
+		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to update user")
 		return
 	}
-	writeJSON(w, http.StatusOK, resp)
+	writeSuccess(w, r, http.StatusOK, resp)
 }
 
 // DeleteUser godoc
@@ -146,7 +146,7 @@ func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 //	@Tags			users
 //	@Produce		json
 //	@Param			id	path	string	true	"User UUID"
-//	@Success		204	"No Content"
+//	@Success		200	{object}	map[string]string
 //	@Failure		404	{object}	map[string]string
 //	@Failure		500	{object}	map[string]string
 //	@Router			/users/{id} [delete]
@@ -154,12 +154,12 @@ func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if err := h.userService.DeleteUser(r.Context(), id); err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
-			writeJSON(w, http.StatusNotFound, errorBody("NOT_FOUND", "user not found"))
+			writeError(w, r, http.StatusNotFound, "NOT_FOUND", "user not found")
 			return
 		}
 		logger.Log.Errorf("UserHandler -> DeleteUser: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL_ERROR", "failed to delete user"))
+		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to delete user")
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeSuccess(w, r, http.StatusOK, nil)
 }

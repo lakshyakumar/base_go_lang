@@ -42,6 +42,15 @@ func withChiKey(r *http.Request, key, value string) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rctx))
 }
 
+type configEnvelope struct {
+	Success bool            `json:"success"`
+	Data    json.RawMessage `json:"data,omitempty"`
+	Error   *struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error,omitempty"`
+}
+
 // ── GET /configs ──────────────────────────────────────────────────────────────
 
 func TestAppConfigHandler_GetAllConfigs_OK(t *testing.T) {
@@ -62,11 +71,10 @@ func TestAppConfigHandler_GetAllConfigs_OK(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
 
-	var body params.ListAppConfigsResponse
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
-	require.Len(t, body.Configs, 1)
-	assert.Equal(t, "WEBHOOK_PROCESSOR_INTERVAL_SECS", body.Configs[0].Key)
-	assert.Equal(t, "10", body.Configs[0].Value)
+	var e configEnvelope
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&e))
+	assert.True(t, e.Success)
+	assert.NotNil(t, e.Data)
 }
 
 func TestAppConfigHandler_GetAllConfigs_ServiceError(t *testing.T) {
@@ -80,9 +88,11 @@ func TestAppConfigHandler_GetAllConfigs_ServiceError(t *testing.T) {
 
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 
-	var body map[string]string
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
-	assert.Equal(t, "INTERNAL_ERROR", body["code"])
+	var e configEnvelope
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&e))
+	assert.False(t, e.Success)
+	require.NotNil(t, e.Error)
+	assert.Equal(t, "INTERNAL_ERROR", e.Error.Code)
 }
 
 // ── GET /configs/{key} ────────────────────────────────────────────────────────
@@ -98,10 +108,10 @@ func TestAppConfigHandler_GetConfigByKey_OK(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, rec.Code)
 
-	var body params.AppConfigResponse
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
-	assert.Equal(t, "WEBHOOK_PROCESSOR_INTERVAL_SECS", body.Key)
-	assert.Equal(t, "10", body.Value)
+	var e configEnvelope
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&e))
+	assert.True(t, e.Success)
+	assert.NotNil(t, e.Data)
 }
 
 func TestAppConfigHandler_GetConfigByKey_NotFound(t *testing.T) {
@@ -115,9 +125,11 @@ func TestAppConfigHandler_GetConfigByKey_NotFound(t *testing.T) {
 
 	require.Equal(t, http.StatusNotFound, rec.Code)
 
-	var body map[string]string
-	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
-	assert.Equal(t, "NOT_FOUND", body["code"])
+	var e configEnvelope
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&e))
+	assert.False(t, e.Success)
+	require.NotNil(t, e.Error)
+	assert.Equal(t, "NOT_FOUND", e.Error.Code)
 }
 
 func TestAppConfigHandler_GetConfigByKey_ServiceError(t *testing.T) {

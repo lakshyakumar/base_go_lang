@@ -73,5 +73,8 @@ func LowercaseMiddleware(fields map[string]bool) func(http.Handler) http.Handler
 func writeMiddlewareError(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "message": message})
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"success": false,
+		"error":   map[string]string{"code": code, "message": message},
+	})
 }

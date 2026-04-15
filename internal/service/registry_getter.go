@@ -25,6 +25,11 @@ func (r *ServiceRegistry) GetRefreshTokenService() RefreshTokenService {
 	return r.GetService(REFRESH_TOKEN_SERVICE).(RefreshTokenService)
 }
 
+// GetEmailService returns the initialised EmailService.
+func (r *ServiceRegistry) GetEmailService() EmailService {
+	return r.GetService(EMAIL_SERVICE).(EmailService)
+}
+
 // GetAuthService returns the initialised AuthService.
 func (r *ServiceRegistry) GetAuthService() AuthService {
 	return r.GetService(AUTH_SERVICE).(AuthService)

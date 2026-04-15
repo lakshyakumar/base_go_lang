@@ -83,9 +83,16 @@ func TestLowercaseMiddleware_InvalidJSONReturns400(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 
-	var body map[string]string
+	var body struct {
+		Success bool `json:"success"`
+		Error   struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
 	require.NoError(t, json.NewDecoder(rec.Body).Decode(&body))
-	assert.Equal(t, "INVALID_JSON", body["code"])
+	assert.False(t, body.Success)
+	assert.Equal(t, "INVALID_JSON", body.Error.Code)
 }
 
 func TestLowercaseMiddleware_NonStringFieldLeftUnchanged(t *testing.T) {

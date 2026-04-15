@@ -64,15 +64,19 @@ func (r *ServiceRegistry) newService(serviceID string) interface{} {
 	case APP_CONFIG_SERVICE:
 		return NewAppConfigService(repository.NewAppConfigRepo(r.DB))
 	case USER_SERVICE:
-		return NewUserService(repository.NewUserRepo(r.DB), repository.NewUserTokenRepo(r.DB))
+		return NewUserService(repository.NewUserRepo(r.DB), repository.NewUserTokenRepo(r.DB), r.GetEmailService())
 	case USER_TOKEN_SERVICE:
 		return NewUserTokenService(repository.NewUserTokenRepo(r.DB))
 	case REFRESH_TOKEN_SERVICE:
 		return NewRefreshTokenService(repository.NewRefreshTokenRepo(r.DB))
+	case EMAIL_SERVICE:
+		return NewEmailService(config.MustSMTPConfig(), r.Config.AppURL)
 	case AUTH_SERVICE:
 		return NewAuthService(
-			repository.NewUserRepo(r.DB),
-			repository.NewRefreshTokenRepo(r.DB),
+			r.GetUserService(),
+			r.GetUserTokenService(),
+			r.GetRefreshTokenService(),
+			r.GetEmailService(),
 			config.MustJWTSecret(),
 			r.Config.AccessTokenExpiryMinutes,
 			r.Config.RefreshTokenExpiryMinutes,

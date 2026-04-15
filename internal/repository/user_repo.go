@@ -44,4 +44,11 @@ type UserRepo interface {
 
 	// IncrementFailedLoginAttempts increments the failed_login_attempts counter.
 	IncrementFailedLoginAttempts(ctx context.Context, id uuid.UUID) error
+
+	// UpdatePasswordHash replaces the password_hash for the given user.
+	UpdatePasswordHash(ctx context.Context, id uuid.UUID, passwordHash string) error
+
+	// VerifyUserEmail sets email_status = 'verified' for the given user.
+	// Returns ErrUserNotFound when no live user matches.
+	VerifyUserEmail(ctx context.Context, id uuid.UUID) error
 }

@@ -34,10 +34,10 @@ func (h *AppConfigHandler) GetAllConfigs(w http.ResponseWriter, r *http.Request)
 	resp, err := h.appConfigService.GetAllAppConfigs(r.Context())
 	if err != nil {
 		logger.Log.Errorf("AppConfigHandler -> GetAllConfigs: service error: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL_ERROR", "failed to get configs"))
+		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to get configs")
 		return
 	}
-	writeJSON(w, http.StatusOK, resp)
+	writeSuccess(w, r, http.StatusOK, resp)
 }
 
 // GetConfigByKey godoc
@@ -57,13 +57,13 @@ func (h *AppConfigHandler) GetConfigByKey(w http.ResponseWriter, r *http.Request
 	value, err := h.appConfigService.GetAppConfigByKey(r.Context(), key)
 	if err != nil {
 		if errors.Is(err, repository.ErrAppConfigNotFound) {
-			writeJSON(w, http.StatusNotFound, errorBody("NOT_FOUND", "config key not found"))
+			writeError(w, r, http.StatusNotFound, "NOT_FOUND", "config key not found")
 			return
 		}
 		logger.Log.Errorf("AppConfigHandler -> GetConfigByKey: service error: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody("INTERNAL_ERROR", "failed to get config"))
+		writeError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to get config")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, &params.AppConfigResponse{Key: key, Value: value})
+	writeSuccess(w, r, http.StatusOK, &params.AppConfigResponse{Key: key, Value: value})
 }

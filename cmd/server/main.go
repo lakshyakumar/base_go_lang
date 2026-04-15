@@ -2,7 +2,7 @@
 // @version         0.1.0
 // @description     Crypto payment rail backend — deposit address generation, webhook handling, internal ledger.
 // @host            localhost:8080
-// @BasePath        /
+// @BasePath        /api/v1
 // @schemes         http https
 
 package main
@@ -77,7 +77,16 @@ func main() {
 }
 
 func startServer(cfg *config.Config, reg *registry.Registry) {
-	r := api.NewRouter(reg.GetHealthHandler(), reg.GetAppConfigHandler(), reg.GetUserHandler(), reg.GetAuthHandler(), cfg.Env)
+	r := api.NewRouter(api.RouterConfig{
+		HealthHandler:    reg.GetHealthHandler(),
+		AppConfigHandler: reg.GetAppConfigHandler(),
+		UserHandler:      reg.GetUserHandler(),
+		AuthHandler:      reg.GetAuthHandler(),
+		AuthMiddleware:   reg.GetAuthMiddleware(),
+		GlobalLimiter:    reg.GetGlobalLimiter(),
+		AuthLimiter:      reg.GetAuthLimiter(),
+		Env:              cfg.Env,
+	})
 
 	httpServer := &http.Server{
 		Addr:         ":" + cfg.Port,

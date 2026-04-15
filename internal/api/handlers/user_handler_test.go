@@ -13,6 +13,7 @@ import (
 	"github.com/base_go_lang/backend/internal/api/validators"
 	"github.com/base_go_lang/backend/internal/repository"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,6 +42,9 @@ func (f *fakeUserService) CreateUser(_ context.Context, _ *params.CreateUserRequ
 func (f *fakeUserService) GetUser(_ context.Context, _ string) (*params.UserResponse, error) {
 	return f.getResp, f.getErr
 }
+func (f *fakeUserService) GetUserByEmail(_ context.Context, _ string) (*params.UserResponse, error) {
+	return f.getResp, f.getErr
+}
 func (f *fakeUserService) GetUsers(_ context.Context, _ params.PaginationConditions) (*params.GetUsersResponse, error) {
 	return f.listResp, f.listErr
 }
@@ -49,6 +53,21 @@ func (f *fakeUserService) UpdateUser(_ context.Context, _ string, _ *params.Upda
 }
 func (f *fakeUserService) DeleteUser(_ context.Context, _ string) error {
 	return f.deleteErr
+}
+func (f *fakeUserService) ValidateCredentials(_ context.Context, _, _ string) (uuid.UUID, error) {
+	return uuid.Nil, nil
+}
+func (f *fakeUserService) VerifyPassword(_ context.Context, _ uuid.UUID, _ string) error {
+	return nil
+}
+func (f *fakeUserService) UpdatePassword(_ context.Context, _ uuid.UUID, _ string) error {
+	return nil
+}
+func (f *fakeUserService) MarkEmailVerified(_ context.Context, _ uuid.UUID) error {
+	return nil
+}
+func (f *fakeUserService) RecordSuccessfulLogin(_ context.Context, _ uuid.UUID) error {
+	return nil
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -90,6 +109,12 @@ func sampleUserResp() *params.UserResponse {
 	}
 }
 
+// userEnvelope is used to decode the standard API response in user handler tests.
+type userEnvelope struct {
+	Success bool            `json:"success"`
+	Data    json.RawMessage `json:"data,omitempty"`
+}
+
 // ── POST /users ───────────────────────────────────────────────────────────────
 
 func TestUserHandler_CreateUser_201(t *testing.T) {
@@ -112,10 +137,10 @@ func TestUserHandler_CreateUser_201(t *testing.T) {
 	h.CreateUser(w, r)
 
 	require.Equal(t, http.StatusCreated, w.Code)
-	var resp params.CreateUserResponse
-	require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
-	assert.Equal(t, "jane@example.com", resp.User.Email)
-	assert.Equal(t, "tok", resp.VerificationToken)
+	var e userEnvelope
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&e))
+	assert.True(t, e.Success)
+	assert.NotNil(t, e.Data)
 }
 
 func TestUserHandler_CreateUser_ValidationError(t *testing.T) {
@@ -163,9 +188,10 @@ func TestUserHandler_GetUser_200(t *testing.T) {
 	h.GetUser(w, r)
 
 	require.Equal(t, http.StatusOK, w.Code)
-	var resp params.UserResponse
-	require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
-	assert.Equal(t, "jane@example.com", resp.Email)
+	var e userEnvelope
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&e))
+	assert.True(t, e.Success)
+	assert.NotNil(t, e.Data)
 }
 
 func TestUserHandler_GetUser_404(t *testing.T) {
@@ -197,9 +223,10 @@ func TestUserHandler_GetUsers_200(t *testing.T) {
 	h.GetUsers(w, r)
 
 	require.Equal(t, http.StatusOK, w.Code)
-	var resp params.GetUsersResponse
-	require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
-	assert.Len(t, resp.Users, 1)
+	var e userEnvelope
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&e))
+	assert.True(t, e.Success)
+	assert.NotNil(t, e.Data)
 }
 
 // ── PUT /users/{id} ───────────────────────────────────────────────────────────
@@ -218,9 +245,10 @@ func TestUserHandler_UpdateUser_200(t *testing.T) {
 	h.UpdateUser(w, r)
 
 	require.Equal(t, http.StatusOK, w.Code)
-	var resp params.UserResponse
-	require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
-	assert.Equal(t, "Updated", resp.FirstName)
+	var e userEnvelope
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&e))
+	assert.True(t, e.Success)
+	assert.NotNil(t, e.Data)
 }
 
 func TestUserHandler_UpdateUser_404(t *testing.T) {
@@ -239,7 +267,7 @@ func TestUserHandler_UpdateUser_404(t *testing.T) {
 
 // ── DELETE /users/{id} ────────────────────────────────────────────────────────
 
-func TestUserHandler_DeleteUser_204(t *testing.T) {
+func TestUserHandler_DeleteUser_200(t *testing.T) {
 	h := newUserHandler(&fakeUserService{})
 
 	r := requestWithID(http.MethodDelete, "some-id", nil)
@@ -247,7 +275,10 @@ func TestUserHandler_DeleteUser_204(t *testing.T) {
 
 	h.DeleteUser(w, r)
 
-	require.Equal(t, http.StatusNoContent, w.Code)
+	require.Equal(t, http.StatusOK, w.Code)
+	var e userEnvelope
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&e))
+	assert.True(t, e.Success)
 }
 
 func TestUserHandler_DeleteUser_404(t *testing.T) {

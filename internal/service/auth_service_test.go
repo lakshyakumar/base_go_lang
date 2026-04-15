@@ -2,265 +2,524 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/base_go_lang/backend/internal/api/params"
 	"github.com/base_go_lang/backend/internal/models"
 	"github.com/base_go_lang/backend/internal/repository"
 	"github.com/base_go_lang/backend/internal/service"
-	"github.com/base_go_lang/backend/pkg/utils/token"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/crypto/bcrypt"
 )
 
-// ── fakes ─────────────────────────────────────────────────────────────────────
+// ── fakeUserService ──────────────────────────────────────────────────────────
 
-type fakeRefreshTokenRepo struct {
-	token     *models.RefreshToken
-	createErr error
-	getErr    error
-	revokeErr error
+type fakeAuthUserService struct {
+	validateUserID  uuid.UUID
+	validateErr     error
+	getResp         *params.UserResponse
+	getErr          error
+	getByEmailResp  *params.UserResponse
+	getByEmailErr   error
+	verifyPwErr     error
+	updatePwErr     error
+	markVerifiedErr error
+	recordLoginErr  error
 }
 
-func (f *fakeRefreshTokenRepo) CreateRefreshToken(_ context.Context, t *models.RefreshToken) error {
-	if f.createErr != nil {
-		return f.createErr
-	}
-	t.CreatedAt = time.Now()
-	return nil
+func (f *fakeAuthUserService) CreateUser(_ context.Context, _ *params.CreateUserRequest) (*params.CreateUserResponse, error) {
+	return nil, nil
 }
-func (f *fakeRefreshTokenRepo) GetRefreshTokenByHash(_ context.Context, _ string) (*models.RefreshToken, error) {
-	return f.token, f.getErr
+func (f *fakeAuthUserService) GetUser(_ context.Context, _ string) (*params.UserResponse, error) {
+	return f.getResp, f.getErr
 }
-func (f *fakeRefreshTokenRepo) RevokeRefreshToken(_ context.Context, _ uuid.UUID) error {
+func (f *fakeAuthUserService) GetUserByEmail(_ context.Context, _ string) (*params.UserResponse, error) {
+	return f.getByEmailResp, f.getByEmailErr
+}
+func (f *fakeAuthUserService) GetUsers(_ context.Context, _ params.PaginationConditions) (*params.GetUsersResponse, error) {
+	return nil, nil
+}
+func (f *fakeAuthUserService) UpdateUser(_ context.Context, _ string, _ *params.UpdateUserRequest) (*params.UserResponse, error) {
+	return nil, nil
+}
+func (f *fakeAuthUserService) DeleteUser(_ context.Context, _ string) error { return nil }
+func (f *fakeAuthUserService) ValidateCredentials(_ context.Context, _, _ string) (uuid.UUID, error) {
+	return f.validateUserID, f.validateErr
+}
+func (f *fakeAuthUserService) VerifyPassword(_ context.Context, _ uuid.UUID, _ string) error {
+	return f.verifyPwErr
+}
+func (f *fakeAuthUserService) UpdatePassword(_ context.Context, _ uuid.UUID, _ string) error {
+	return f.updatePwErr
+}
+func (f *fakeAuthUserService) MarkEmailVerified(_ context.Context, _ uuid.UUID) error {
+	return f.markVerifiedErr
+}
+func (f *fakeAuthUserService) RecordSuccessfulLogin(_ context.Context, _ uuid.UUID) error {
+	return f.recordLoginErr
+}
+
+// ── fakeUserTokenService ─────────────────────────────────────────────────────
+
+type fakeAuthUserTokenService struct {
+	createOTPVal   string
+	createOTPErr   error
+	createTokenVal string
+	createTokenErr error
+	redeemResp     *models.UserToken
+	redeemErr      error
+	validateResp   *models.UserToken
+	validateErr    error
+}
+
+func (f *fakeAuthUserTokenService) CreateToken(_ context.Context, _ uuid.UUID, _ string, _ int) (string, error) {
+	return f.createTokenVal, f.createTokenErr
+}
+func (f *fakeAuthUserTokenService) CreateOTP(_ context.Context, _ uuid.UUID, _ string, _ int) (string, error) {
+	return f.createOTPVal, f.createOTPErr
+}
+func (f *fakeAuthUserTokenService) ValidateToken(_ context.Context, _, _ string) (*models.UserToken, error) {
+	return f.validateResp, f.validateErr
+}
+func (f *fakeAuthUserTokenService) RedeemToken(_ context.Context, _, _ string) (*models.UserToken, error) {
+	return f.redeemResp, f.redeemErr
+}
+
+// ── fakeRefreshTokenService ──────────────────────────────────────────────────
+
+type fakeRefreshTokenService struct {
+	createVal    string
+	createErr    error
+	getResp      *models.RefreshToken
+	getErr       error
+	revokeErr    error
+	revokeAllErr error
+}
+
+func (f *fakeRefreshTokenService) CreateRefreshToken(_ context.Context, _ uuid.UUID, _ int, _, _ string) (string, error) {
+	return f.createVal, f.createErr
+}
+func (f *fakeRefreshTokenService) GetByRawToken(_ context.Context, _ string) (*models.RefreshToken, error) {
+	return f.getResp, f.getErr
+}
+func (f *fakeRefreshTokenService) RevokeToken(_ context.Context, _ uuid.UUID) error {
 	return f.revokeErr
 }
-func (f *fakeRefreshTokenRepo) RevokeAllUserRefreshTokens(_ context.Context, _ uuid.UUID) error {
-	return nil
+func (f *fakeRefreshTokenService) RevokeAllUserTokens(_ context.Context, _ uuid.UUID) error {
+	return f.revokeAllErr
 }
-func (f *fakeRefreshTokenRepo) DeleteExpiredRefreshTokens(_ context.Context) error { return nil }
+
+// ── fakeEmailService (shared with user_service_test.go) ──────────────────────
+
+type fakeEmailService struct {
+	sendErr error
+}
+
+func (f *fakeEmailService) VerifySMTP() error { return nil }
+func (f *fakeEmailService) SendPasswordResetEmail(_ context.Context, _, _ string) error {
+	return f.sendErr
+}
+func (f *fakeEmailService) SendEmailVerificationEmail(_ context.Context, _, _ string) error {
+	return f.sendErr
+}
+func (f *fakeEmailService) SendLoginOTPEmail(_ context.Context, _, _ string) error {
+	return f.sendErr
+}
+func (f *fakeEmailService) Name() string       { return "email" }
+func (f *fakeEmailService) Init(_ interface{}) {}
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-func newAuthService(ur *fakeUserRepo, rr *fakeRefreshTokenRepo) service.AuthService {
-	return service.NewAuthService(ur, rr, []byte("test-secret-key"), 60, 10080)
+type authDeps struct {
+	user    *fakeAuthUserService
+	tokens  *fakeAuthUserTokenService
+	refresh *fakeRefreshTokenService
+	email   *fakeEmailService
 }
 
-func hashedPassword(t *testing.T, raw string) string {
-	t.Helper()
-	h, err := bcrypt.GenerateFromPassword([]byte(raw), 4) // low cost for test speed
-	require.NoError(t, err)
-	return string(h)
-}
-
-func activeUser(t *testing.T) *models.User {
-	t.Helper()
-	u := &models.User{
-		BaseModel:    models.NewBaseModel(),
-		Email:        "user@example.com",
-		PasswordHash: hashedPassword(t, "Secret1!"),
-		Status:       "active",
+func newAuthDeps() *authDeps {
+	return &authDeps{
+		user:    &fakeAuthUserService{},
+		tokens:  &fakeAuthUserTokenService{},
+		refresh: &fakeRefreshTokenService{},
+		email:   &fakeEmailService{},
 	}
-	u.BaseModel.CreatedAt = time.Now()
-	u.BaseModel.UpdatedAt = time.Now()
-	return u
 }
 
-func loginRequest(email, password string) *params.LoginRequest {
-	return &params.LoginRequest{Email: email, Password: password}
+func (d *authDeps) build() service.AuthService {
+	return service.NewAuthService(d.user, d.tokens, d.refresh, d.email, []byte("test-secret-key"), 60, 10080)
 }
 
-func doLogin(t *testing.T, svc service.AuthService, email, password string) (*params.LoginResponse, *httptest.ResponseRecorder, error) {
-	t.Helper()
-	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodPost, "/auth/login", nil)
-	resp, err := svc.Login(context.Background(), loginRequest(email, password), w, r)
-	return resp, w, err
+func sampleActiveUser() *params.UserResponse {
+	return &params.UserResponse{
+		ID:     uuid.New().String(),
+		Email:  "user@example.com",
+		Status: "active",
+	}
 }
 
-// ── Login ─────────────────────────────────────────────────────────────────────
+// ── Login (step 1) ────────────────────────────────────────────────────────────
 
-func TestAuthService_Login_Success(t *testing.T) {
-	u := activeUser(t)
-	svc := newAuthService(&fakeUserRepo{getByEmail: u}, &fakeRefreshTokenRepo{})
+func TestAuthService_Login_SendsOTP(t *testing.T) {
+	d := newAuthDeps()
+	uid := uuid.New()
+	d.user.validateUserID = uid
+	d.user.getResp = &params.UserResponse{ID: uid.String(), Email: "user@example.com"}
+	d.tokens.createOTPVal = "123456"
 
-	resp, w, err := doLogin(t, svc, "user@example.com", "Secret1!")
+	resp, err := d.build().Login(context.Background(), &params.LoginRequest{Email: "user@example.com", Password: "Secret1!"})
 
 	require.NoError(t, err)
-	require.NotNil(t, resp)
-	assert.NotEmpty(t, resp.AccessToken)
-	assert.Equal(t, 3600, resp.ExpiresIn)
-
-	var rtCookie *http.Cookie
-	for _, c := range w.Result().Cookies() {
-		if c.Name == "refresh_token" {
-			rtCookie = c
-		}
-	}
-	require.NotNil(t, rtCookie, "refresh_token cookie should be set")
-	assert.True(t, rtCookie.HttpOnly)
+	assert.NotEmpty(t, resp.Message)
 }
 
 func TestAuthService_Login_WrongPassword(t *testing.T) {
-	u := activeUser(t)
-	svc := newAuthService(&fakeUserRepo{getByEmail: u}, &fakeRefreshTokenRepo{})
+	d := newAuthDeps()
+	d.user.validateErr = service.ErrInvalidPassword
 
-	_, _, err := doLogin(t, svc, "user@example.com", "WrongPass1!")
+	_, err := d.build().Login(context.Background(), &params.LoginRequest{Email: "u@e.com", Password: "bad"})
 
-	require.Error(t, err)
-	assert.ErrorIs(t, err, service.ErrInvalidCredentials)
+	require.ErrorIs(t, err, service.ErrInvalidCredentials)
 }
 
 func TestAuthService_Login_UserNotFound(t *testing.T) {
-	svc := newAuthService(&fakeUserRepo{getEmailErr: repository.ErrUserNotFound}, &fakeRefreshTokenRepo{})
+	d := newAuthDeps()
+	d.user.validateErr = service.ErrInvalidPassword
 
-	_, _, err := doLogin(t, svc, "ghost@example.com", "Secret1!")
+	_, err := d.build().Login(context.Background(), &params.LoginRequest{Email: "ghost@e.com", Password: "x"})
 
-	require.Error(t, err)
-	assert.ErrorIs(t, err, service.ErrInvalidCredentials)
+	require.ErrorIs(t, err, service.ErrInvalidCredentials)
 }
 
 func TestAuthService_Login_InactiveUser(t *testing.T) {
-	u := activeUser(t)
-	u.Status = "inactive"
-	svc := newAuthService(&fakeUserRepo{getByEmail: u}, &fakeRefreshTokenRepo{})
+	d := newAuthDeps()
+	d.user.validateErr = service.ErrUserDeactivated
 
-	_, _, err := doLogin(t, svc, "user@example.com", "Secret1!")
+	_, err := d.build().Login(context.Background(), &params.LoginRequest{Email: "u@e.com", Password: "x"})
 
-	require.Error(t, err)
-	assert.ErrorIs(t, err, service.ErrUserInactive)
+	require.ErrorIs(t, err, service.ErrUserInactive)
 }
 
 func TestAuthService_Login_LockedUser(t *testing.T) {
-	u := activeUser(t)
-	future := time.Now().Add(time.Hour)
-	u.LockedUntil = &future
-	svc := newAuthService(&fakeUserRepo{getByEmail: u}, &fakeRefreshTokenRepo{})
+	d := newAuthDeps()
+	d.user.validateErr = service.ErrUserTempLocked
 
-	_, _, err := doLogin(t, svc, "user@example.com", "Secret1!")
+	_, err := d.build().Login(context.Background(), &params.LoginRequest{Email: "u@e.com", Password: "x"})
+
+	require.ErrorIs(t, err, service.ErrUserLocked)
+}
+
+func TestAuthService_Login_EmailFailureIsFatal(t *testing.T) {
+	d := newAuthDeps()
+	uid := uuid.New()
+	d.user.validateUserID = uid
+	d.user.getResp = &params.UserResponse{ID: uid.String(), Email: "u@e.com"}
+	d.tokens.createOTPVal = "123456"
+	d.email.sendErr = errors.New("smtp down")
+
+	_, err := d.build().Login(context.Background(), &params.LoginRequest{Email: "u@e.com", Password: "x"})
 
 	require.Error(t, err)
-	assert.ErrorIs(t, err, service.ErrUserLocked)
+}
+
+// ── VerifyLoginOTP (step 2) ──────────────────────────────────────────────────
+
+func TestAuthService_VerifyLoginOTP_Success(t *testing.T) {
+	d := newAuthDeps()
+	uid := uuid.New()
+	d.user.getByEmailResp = &params.UserResponse{ID: uid.String(), Email: "u@e.com"}
+	d.tokens.redeemResp = &models.UserToken{ID: uuid.New(), UserID: uid, TokenType: service.TokenTypeTwoFAOTP}
+	d.refresh.createVal = "raw-rt"
+
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPost, "/auth/verify-login-otp", nil)
+
+	resp, err := d.build().VerifyLoginOTP(context.Background(), &params.VerifyLoginOTPRequest{Email: "u@e.com", OTP: "123456"}, w, r)
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, resp.AccessToken)
+	assert.Equal(t, 3600, resp.ExpiresIn)
+}
+
+func TestAuthService_VerifyLoginOTP_UserNotFound(t *testing.T) {
+	d := newAuthDeps()
+	d.user.getByEmailErr = repository.ErrUserNotFound
+
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+
+	_, err := d.build().VerifyLoginOTP(context.Background(), &params.VerifyLoginOTPRequest{Email: "ghost@e.com", OTP: "111111"}, w, r)
+
+	require.ErrorIs(t, err, service.ErrInvalidOTP)
+}
+
+func TestAuthService_VerifyLoginOTP_InvalidOTP(t *testing.T) {
+	d := newAuthDeps()
+	d.user.getByEmailResp = sampleActiveUser()
+	d.tokens.redeemErr = service.ErrTokenInvalid
+
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+
+	_, err := d.build().VerifyLoginOTP(context.Background(), &params.VerifyLoginOTPRequest{Email: "u@e.com", OTP: "000000"}, w, r)
+
+	require.ErrorIs(t, err, service.ErrInvalidOTP)
+}
+
+func TestAuthService_VerifyLoginOTP_OTPBelongsToDifferentUser(t *testing.T) {
+	d := newAuthDeps()
+	user := sampleActiveUser()
+	d.user.getByEmailResp = user
+	// Token belongs to a DIFFERENT user
+	d.tokens.redeemResp = &models.UserToken{UserID: uuid.New(), TokenType: service.TokenTypeTwoFAOTP}
+
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+
+	_, err := d.build().VerifyLoginOTP(context.Background(), &params.VerifyLoginOTPRequest{Email: user.Email, OTP: "123456"}, w, r)
+
+	require.ErrorIs(t, err, service.ErrInvalidOTP)
 }
 
 // ── Refresh ───────────────────────────────────────────────────────────────────
 
 func TestAuthService_Refresh_NoCookie(t *testing.T) {
-	svc := newAuthService(&fakeUserRepo{}, &fakeRefreshTokenRepo{})
-
+	d := newAuthDeps()
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/auth/refresh", nil)
 
-	_, err := svc.Refresh(context.Background(), w, r)
+	_, err := d.build().Refresh(context.Background(), w, r)
 
-	require.Error(t, err)
-	assert.ErrorIs(t, err, service.ErrRefreshTokenMissing)
+	require.ErrorIs(t, err, service.ErrRefreshTokenMissing)
 }
 
 func TestAuthService_Refresh_TokenNotFound(t *testing.T) {
-	svc := newAuthService(
-		&fakeUserRepo{},
-		&fakeRefreshTokenRepo{getErr: repository.ErrRefreshTokenNotFound},
-	)
+	d := newAuthDeps()
+	d.refresh.getErr = repository.ErrRefreshTokenNotFound
 
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/auth/refresh", nil)
 	r.AddCookie(&http.Cookie{Name: "refresh_token", Value: "bogus"})
 
-	_, err := svc.Refresh(context.Background(), w, r)
+	_, err := d.build().Refresh(context.Background(), w, r)
 
-	require.Error(t, err)
-	assert.ErrorIs(t, err, service.ErrInvalidRefreshToken)
+	require.ErrorIs(t, err, service.ErrInvalidRefreshToken)
 }
 
-func TestAuthService_Refresh_ValidToken_RotatesAndReturnsAccessToken(t *testing.T) {
-	u := activeUser(t)
-	raw := "valid-raw-token-value"
-	rt := &models.RefreshToken{
-		ID:        uuid.New(),
-		UserID:    u.ID,
-		TokenHash: token.SHA256Hex(raw),
-		ExpiresAt: time.Now().Add(time.Hour),
-	}
-
-	svc := newAuthService(
-		&fakeUserRepo{user: u},
-		&fakeRefreshTokenRepo{token: rt},
-	)
+func TestAuthService_Refresh_Success(t *testing.T) {
+	d := newAuthDeps()
+	uid := uuid.New()
+	d.refresh.getResp = &models.RefreshToken{ID: uuid.New(), UserID: uid}
+	d.refresh.createVal = "new-rt"
+	d.user.getResp = &params.UserResponse{ID: uid.String(), Status: "active"}
 
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/auth/refresh", nil)
-	r.AddCookie(&http.Cookie{Name: "refresh_token", Value: raw})
+	r.AddCookie(&http.Cookie{Name: "refresh_token", Value: "old-rt"})
 
-	resp, err := svc.Refresh(context.Background(), w, r)
+	resp, err := d.build().Refresh(context.Background(), w, r)
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, resp.AccessToken)
-
-	var found bool
-	for _, c := range w.Result().Cookies() {
-		if c.Name == "refresh_token" {
-			found = true
-		}
-	}
-	assert.True(t, found, "rotated refresh_token cookie should be set")
 }
 
-func TestAuthService_Refresh_RevokedToken(t *testing.T) {
-	raw := "revoked-token"
-	revokedAt := time.Now().Add(-time.Minute)
-	rt := &models.RefreshToken{
-		ID:        uuid.New(),
-		TokenHash: token.SHA256Hex(raw),
-		ExpiresAt: time.Now().Add(time.Hour),
-		RevokedAt: &revokedAt,
-	}
-
-	svc := newAuthService(&fakeUserRepo{}, &fakeRefreshTokenRepo{token: rt})
+func TestAuthService_Refresh_UserInactive(t *testing.T) {
+	d := newAuthDeps()
+	uid := uuid.New()
+	d.refresh.getResp = &models.RefreshToken{ID: uuid.New(), UserID: uid}
+	d.user.getResp = &params.UserResponse{ID: uid.String(), Status: "inactive"}
 
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/auth/refresh", nil)
-	r.AddCookie(&http.Cookie{Name: "refresh_token", Value: raw})
+	r.AddCookie(&http.Cookie{Name: "refresh_token", Value: "rt"})
 
-	_, err := svc.Refresh(context.Background(), w, r)
+	_, err := d.build().Refresh(context.Background(), w, r)
 
-	require.Error(t, err)
-	assert.ErrorIs(t, err, service.ErrInvalidRefreshToken)
+	require.ErrorIs(t, err, service.ErrUserInactive)
 }
 
 // ── Logout ────────────────────────────────────────────────────────────────────
 
 func TestAuthService_Logout_ClearsCookie(t *testing.T) {
-	raw := "some-raw-token"
-	rt := &models.RefreshToken{ID: uuid.New(), UserID: uuid.New(), ExpiresAt: time.Now().Add(time.Hour)}
-	svc := newAuthService(&fakeUserRepo{}, &fakeRefreshTokenRepo{token: rt})
+	d := newAuthDeps()
+	d.refresh.getResp = &models.RefreshToken{ID: uuid.New(), UserID: uuid.New()}
 
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
-	r.AddCookie(&http.Cookie{Name: "refresh_token", Value: raw})
+	r.AddCookie(&http.Cookie{Name: "refresh_token", Value: "rt"})
 
-	err := svc.Logout(context.Background(), w, r)
+	err := d.build().Logout(context.Background(), w, r)
 
 	require.NoError(t, err)
 	for _, c := range w.Result().Cookies() {
 		if c.Name == "refresh_token" {
-			assert.LessOrEqual(t, c.MaxAge, 0, "refresh_token cookie should be cleared")
+			assert.LessOrEqual(t, c.MaxAge, 0)
 		}
 	}
 }
 
 func TestAuthService_Logout_NoCookieIsOK(t *testing.T) {
-	svc := newAuthService(&fakeUserRepo{}, &fakeRefreshTokenRepo{})
-
+	d := newAuthDeps()
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
 
-	err := svc.Logout(context.Background(), w, r)
+	err := d.build().Logout(context.Background(), w, r)
 
 	require.NoError(t, err)
+}
+
+// ── ForgotPassword ────────────────────────────────────────────────────────────
+
+func TestAuthService_ForgotPassword_KnownEmail(t *testing.T) {
+	d := newAuthDeps()
+	d.user.getByEmailResp = sampleActiveUser()
+	d.tokens.createTokenVal = "raw"
+
+	resp, err := d.build().ForgotPassword(context.Background(), &params.ForgotPasswordRequest{Email: "u@e.com"})
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, resp.Message)
+}
+
+func TestAuthService_ForgotPassword_UnknownEmail_GenericMessage(t *testing.T) {
+	d := newAuthDeps()
+	d.user.getByEmailErr = repository.ErrUserNotFound
+
+	resp, err := d.build().ForgotPassword(context.Background(), &params.ForgotPasswordRequest{Email: "ghost@e.com"})
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, resp.Message)
+}
+
+func TestAuthService_ForgotPassword_TokenCreationFails_GenericMessage(t *testing.T) {
+	d := newAuthDeps()
+	d.user.getByEmailResp = sampleActiveUser()
+	d.tokens.createTokenErr = errors.New("db error")
+
+	resp, err := d.build().ForgotPassword(context.Background(), &params.ForgotPasswordRequest{Email: "u@e.com"})
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, resp.Message)
+}
+
+// ── ValidateResetToken ───────────────────────────────────────────────────────
+
+func TestAuthService_ValidateResetToken_Valid(t *testing.T) {
+	d := newAuthDeps()
+	d.tokens.validateResp = &models.UserToken{TokenType: service.TokenTypePasswordReset}
+
+	err := d.build().ValidateResetToken(context.Background(), "raw")
+
+	require.NoError(t, err)
+}
+
+func TestAuthService_ValidateResetToken_Invalid(t *testing.T) {
+	d := newAuthDeps()
+	d.tokens.validateErr = service.ErrTokenInvalid
+
+	err := d.build().ValidateResetToken(context.Background(), "bad")
+
+	require.ErrorIs(t, err, service.ErrInvalidResetToken)
+}
+
+// ── ResetPassword ────────────────────────────────────────────────────────────
+
+func TestAuthService_ResetPassword_ValidToken(t *testing.T) {
+	d := newAuthDeps()
+	d.tokens.redeemResp = &models.UserToken{UserID: uuid.New(), TokenType: service.TokenTypePasswordReset}
+
+	err := d.build().ResetPassword(context.Background(), &params.ResetPasswordRequest{Token: "raw", NewPassword: "NewSecret1!"})
+
+	require.NoError(t, err)
+}
+
+func TestAuthService_ResetPassword_InvalidToken(t *testing.T) {
+	d := newAuthDeps()
+	d.tokens.redeemErr = service.ErrTokenInvalid
+
+	err := d.build().ResetPassword(context.Background(), &params.ResetPasswordRequest{Token: "bad", NewPassword: "NewSecret1!"})
+
+	require.ErrorIs(t, err, service.ErrInvalidResetToken)
+}
+
+func TestAuthService_ResetPassword_UpdateFails(t *testing.T) {
+	d := newAuthDeps()
+	d.tokens.redeemResp = &models.UserToken{UserID: uuid.New(), TokenType: service.TokenTypePasswordReset}
+	d.user.updatePwErr = errors.New("db error")
+
+	err := d.build().ResetPassword(context.Background(), &params.ResetPasswordRequest{Token: "raw", NewPassword: "NewSecret1!"})
+
+	require.Error(t, err)
+}
+
+// ── ChangePassword ───────────────────────────────────────────────────────────
+
+func TestAuthService_ChangePassword_Success(t *testing.T) {
+	d := newAuthDeps()
+
+	err := d.build().ChangePassword(context.Background(), uuid.New().String(), &params.ChangePasswordRequest{
+		CurrentPassword: "Secret1!",
+		NewPassword:     "NewSecret1!",
+	})
+
+	require.NoError(t, err)
+}
+
+func TestAuthService_ChangePassword_WrongCurrentPassword(t *testing.T) {
+	d := newAuthDeps()
+	d.user.verifyPwErr = service.ErrInvalidPassword
+
+	err := d.build().ChangePassword(context.Background(), uuid.New().String(), &params.ChangePasswordRequest{
+		CurrentPassword: "wrong",
+		NewPassword:     "NewSecret1!",
+	})
+
+	require.ErrorIs(t, err, service.ErrCurrentPasswordIncorrect)
+}
+
+func TestAuthService_ChangePassword_InvalidUserID(t *testing.T) {
+	d := newAuthDeps()
+
+	err := d.build().ChangePassword(context.Background(), "not-a-uuid", &params.ChangePasswordRequest{
+		CurrentPassword: "Secret1!",
+		NewPassword:     "NewSecret1!",
+	})
+
+	require.ErrorIs(t, err, repository.ErrUserNotFound)
+}
+
+func TestAuthService_ChangePassword_UserNotFound(t *testing.T) {
+	d := newAuthDeps()
+	d.user.verifyPwErr = repository.ErrUserNotFound
+
+	err := d.build().ChangePassword(context.Background(), uuid.New().String(), &params.ChangePasswordRequest{
+		CurrentPassword: "Secret1!",
+		NewPassword:     "NewSecret1!",
+	})
+
+	require.ErrorIs(t, err, repository.ErrUserNotFound)
+}
+
+// ── VerifyEmail ──────────────────────────────────────────────────────────────
+
+func TestAuthService_VerifyEmail_Valid(t *testing.T) {
+	d := newAuthDeps()
+	d.tokens.redeemResp = &models.UserToken{UserID: uuid.New(), TokenType: service.TokenTypeEmailVerification}
+
+	err := d.build().VerifyEmail(context.Background(), "raw")
+
+	require.NoError(t, err)
+}
+
+func TestAuthService_VerifyEmail_InvalidToken(t *testing.T) {
+	d := newAuthDeps()
+	d.tokens.redeemErr = service.ErrTokenInvalid
+
+	err := d.build().VerifyEmail(context.Background(), "bad")
+
+	require.ErrorIs(t, err, service.ErrInvalidVerificationToken)
 }

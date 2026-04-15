@@ -8,8 +8,8 @@ import (
 
 var rootCmd = &cobra.Command{
 	Use:   "base_go_lang",
-	Short: "stableBridge background processors",
-	Long:  "Run background processing jobs for the stableBridge payment rail.",
+	Short: "base_go_lang background processors",
+	Long:  "Run background processing jobs for the base_go_lang payment rail.",
 }
 
 // Execute registers every processor command and hands off to cobra.

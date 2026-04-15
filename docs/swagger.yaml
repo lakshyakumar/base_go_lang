@@ -1,6 +1,6 @@
-basePath: /
+basePath: /api/v1
 definitions:
-  params.AppConfigItem:
+  github_com_base_go_lang_backend_internal_api_params.AppConfigItem:
     properties:
       description:
         type: string
@@ -9,32 +9,107 @@ definitions:
       value:
         type: string
     type: object
-  params.AppConfigResponse:
+  github_com_base_go_lang_backend_internal_api_params.AppConfigResponse:
     properties:
       key:
         type: string
       value:
         type: string
     type: object
-  params.HealthChecks:
+  github_com_base_go_lang_backend_internal_api_params.ChangePasswordRequest:
+    properties:
+      currentPassword:
+        type: string
+      newPassword:
+        type: string
+    required:
+    - currentPassword
+    - newPassword
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.CreateUserRequest:
+    properties:
+      email:
+        type: string
+      firstName:
+        maxLength: 100
+        minLength: 1
+        type: string
+      lastName:
+        maxLength: 100
+        minLength: 1
+        type: string
+      password:
+        type: string
+      phone:
+        maxLength: 20
+        type: string
+      timezone:
+        maxLength: 50
+        type: string
+      userType:
+        enum:
+        - merchant
+        - user
+        - admin
+        type: string
+    required:
+    - email
+    - firstName
+    - lastName
+    - password
+    - userType
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.CreateUserResponse:
+    properties:
+      user:
+        $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.UserResponse'
+      verificationToken:
+        type: string
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.ForgotPasswordRequest:
+    properties:
+      email:
+        type: string
+    required:
+    - email
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.ForgotPasswordResponse:
+    properties:
+      message:
+        type: string
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.GetUsersResponse:
+    properties:
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+      users:
+        items:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.UserResponse'
+        type: array
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.HealthChecks:
     properties:
       database:
         type: string
       pool:
-        $ref: '#/definitions/params.PoolStats'
+        $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.PoolStats'
     type: object
-  params.HealthResponse:
+  github_com_base_go_lang_backend_internal_api_params.HealthResponse:
     properties:
       checks:
-        $ref: '#/definitions/params.HealthChecks'
+        $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.HealthChecks'
       status:
-        $ref: '#/definitions/params.HealthStatus'
+        $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.HealthStatus'
       timestamp:
         type: string
       version:
         type: string
     type: object
-  params.HealthStatus:
+  github_com_base_go_lang_backend_internal_api_params.HealthStatus:
     enum:
     - ok
     - degraded
@@ -42,23 +117,46 @@ definitions:
     x-enum-varnames:
     - HEALTH_STATUS_OK
     - HEALTH_STATUS_DEGRADED
-  params.ListAppConfigsResponse:
+  github_com_base_go_lang_backend_internal_api_params.ListAppConfigsResponse:
     properties:
       configs:
         items:
-          $ref: '#/definitions/params.AppConfigItem'
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.AppConfigItem'
         type: array
     type: object
-  params.LivenessResponse:
+  github_com_base_go_lang_backend_internal_api_params.LivenessResponse:
     properties:
       status:
-        $ref: '#/definitions/params.HealthStatus'
+        $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.HealthStatus'
       timestamp:
         type: string
       version:
         type: string
     type: object
-  params.PoolStats:
+  github_com_base_go_lang_backend_internal_api_params.LoginOTPResponse:
+    properties:
+      message:
+        type: string
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.LoginResponse:
+    properties:
+      accessToken:
+        type: string
+      expiresIn:
+        description: seconds until access token expiry
+        type: integer
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.PoolStats:
     properties:
       acquiredConns:
         type: integer
@@ -71,6 +169,76 @@ definitions:
       totalConns:
         type: integer
     type: object
+  github_com_base_go_lang_backend_internal_api_params.ResetPasswordRequest:
+    properties:
+      newPassword:
+        type: string
+      token:
+        type: string
+    required:
+    - newPassword
+    - token
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.UpdateUserRequest:
+    properties:
+      firstName:
+        maxLength: 100
+        minLength: 1
+        type: string
+      lastName:
+        maxLength: 100
+        minLength: 1
+        type: string
+      phone:
+        maxLength: 20
+        type: string
+      timezone:
+        maxLength: 50
+        type: string
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.UserResponse:
+    properties:
+      createdAt:
+        type: string
+      email:
+        type: string
+      emailStatus:
+        type: string
+      failedLoginAttempts:
+        type: integer
+      firstName:
+        type: string
+      id:
+        type: string
+      lastLoginAt:
+        type: string
+      lastName:
+        type: string
+      phone:
+        type: string
+      phoneVerified:
+        type: boolean
+      role:
+        type: string
+      status:
+        type: string
+      timezone:
+        type: string
+      updatedAt:
+        type: string
+      userType:
+        type: string
+    type: object
+  github_com_base_go_lang_backend_internal_api_params.VerifyLoginOTPRequest:
+    properties:
+      email:
+        type: string
+      otp:
+        type: string
+    required:
+    - email
+    - otp
+    type: object
 host: localhost:8080
 info:
   contact: {}
@@ -79,6 +247,370 @@ info:
   title: stableBridge API
   version: 0.1.0
 paths:
+  /auth/change-password:
+    post:
+      consumes:
+      - application/json
+      description: Verifies the current password then sets a new one. Requires a valid
+        Bearer access token.
+      parameters:
+      - description: Current and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.ChangePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Change password
+      tags:
+      - auth
+  /auth/forgot-password:
+    post:
+      consumes:
+      - application/json
+      description: Issues a password-reset token. Always returns 200 to avoid leaking
+        whether the email is registered.
+      parameters:
+      - description: Email address
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.ForgotPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.ForgotPasswordResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Forgot password
+      tags:
+      - auth
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Validates credentials and sends a 6-digit OTP to the user's email.
+        Call /auth/verify-login-otp with the code to complete login.
+      parameters:
+      - description: Login credentials
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.LoginOTPResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Login (step 1)
+      tags:
+      - auth
+  /auth/logout:
+    post:
+      description: Revokes the refresh token and clears the HttpOnly cookie.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Logout
+      tags:
+      - auth
+  /auth/refresh:
+    post:
+      description: Validates the HttpOnly refresh token cookie, rotates the token,
+        and returns a new access token.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.LoginResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Refresh access token
+      tags:
+      - auth
+  /auth/reset-password:
+    post:
+      consumes:
+      - application/json
+      description: Validates the reset token and sets a new password.
+      parameters:
+      - description: Reset token and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Reset password
+      tags:
+      - auth
+  /auth/signup:
+    post:
+      consumes:
+      - application/json
+      description: Registers a new user account. Returns the user and a temporary
+        email verification token.
+      parameters:
+      - description: User registration payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.CreateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.CreateUserResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create a new user
+      tags:
+      - users
+  /auth/validate-reset-token/{token}:
+    get:
+      description: Checks whether the token is valid (exists, not used, not expired).
+        Does not consume it.
+      parameters:
+      - description: Reset token
+        in: path
+        name: token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Validate password-reset token
+      tags:
+      - auth
+  /auth/verify-email/{token}:
+    get:
+      description: Validates the email verification token from the URL and marks the
+        user's email as verified.
+      parameters:
+      - description: Verification token
+        in: path
+        name: token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Verify email address
+      tags:
+      - auth
+  /auth/verify-login-otp:
+    post:
+      consumes:
+      - application/json
+      description: Validates the email + OTP code. Returns a signed access token and
+        sets an HttpOnly refresh token cookie.
+      parameters:
+      - description: Email and OTP
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.VerifyLoginOTPRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.LoginResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Verify login OTP (step 2)
+      tags:
+      - auth
   /configs:
     get:
       description: Returns every key/value config entry stored in the database.
@@ -88,7 +620,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/params.ListAppConfigsResponse'
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.ListAppConfigsResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -114,7 +646,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/params.AppConfigResponse'
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.AppConfigResponse'
         "404":
           description: Not Found
           schema:
@@ -139,7 +671,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/params.LivenessResponse'
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.LivenessResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -158,7 +690,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/params.HealthResponse'
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.HealthResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -168,10 +700,145 @@ paths:
         "503":
           description: Service Unavailable
           schema:
-            $ref: '#/definitions/params.HealthResponse'
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.HealthResponse'
       summary: Readiness check
       tags:
       - health
+  /users:
+    get:
+      description: Returns a paginated list of live (non-deleted) users.
+      parameters:
+      - description: Page number (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.GetUsersResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List users
+      tags:
+      - users
+  /users/{id}:
+    delete:
+      description: Soft-deletes a user by setting deleted_at and status=deleted.
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete user (soft delete)
+      tags:
+      - users
+    get:
+      description: Returns a single live user by UUID.
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.UserResponse'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get user by ID
+      tags:
+      - users
+    put:
+      consumes:
+      - application/json
+      description: Updates mutable user fields (firstName, lastName, phone, timezone).
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Fields to update
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.UpdateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_base_go_lang_backend_internal_api_params.UserResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update user
+      tags:
+      - users
 schemes:
 - http
 - https

@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/base_go_lang/backend/pkg/logger"
@@ -56,6 +57,15 @@ type Config struct {
 	// WEBHOOK_PROCESSOR_INTERVAL_SECS: poll interval for the webhook processor.
 	WebhookProcessorIntervalSecs int `env:"WEBHOOK_PROCESSOR_INTERVAL_SECS" envDefault:"10"`
 
+	// ── Application ──────────────────────────────────────────────────────────
+	// APP_URL is the public base URL of the backend (e.g. https://api.stablebridge.com).
+	// Used to build verification and password-reset links in emails.
+	AppURL string `env:"APP_URL" envDefault:"http://localhost:8080"`
+
+	// IS_TESTNET is the global blockchain mode. When true, all on-chain operations
+	// use testnet endpoints (Sepolia, Tron Shasta, etc.). Defaults to false (mainnet).
+	IsTestnet bool `env:"IS_TESTNET" envDefault:"false"`
+
 	// ── Auth ──────────────────────────────────────────────────────────────────
 	// JWT_SECRET is intentionally absent from this struct — it is a secret and
 	// must never be stored in a serialisable value or logged.
@@ -65,6 +75,13 @@ type Config struct {
 	AccessTokenExpiryMinutes int `env:"ACCESS_TOKEN_EXPIRY_MINUTES" envDefault:"60"`
 	// REFRESH_TOKEN_EXPIRY_MINUTES: lifetime of a refresh token (default 7 days).
 	RefreshTokenExpiryMinutes int `env:"REFRESH_TOKEN_EXPIRY_MINUTES" envDefault:"10080"`
+
+	// ── Rate Limiting ─────────────────────────────────────────────────────────
+	// Per-IP token bucket. Rate = tokens/sec steady-state, Burst = max tokens.
+	RateLimitGlobalRate  float64 `env:"RATE_LIMIT_GLOBAL_RATE"  envDefault:"20"`
+	RateLimitGlobalBurst float64 `env:"RATE_LIMIT_GLOBAL_BURST" envDefault:"40"`
+	RateLimitAuthRate    float64 `env:"RATE_LIMIT_AUTH_RATE"    envDefault:"5"`
+	RateLimitAuthBurst   float64 `env:"RATE_LIMIT_AUTH_BURST"   envDefault:"10"`
 
 	// ── TLS ───────────────────────────────────────────────────────────────────
 	// SSL_CERT_PATH: directory containing fullchain.pem and privkey.pem.
@@ -85,6 +102,58 @@ func MustJWTSecret() []byte {
 		panic("JWT_SECRET environment variable is required but not set")
 	}
 	return []byte(secret)
+}
+
+// SMTPConfig holds credentials for the outbound email relay.
+// All fields are required — use MustSMTPConfig() to load and validate them.
+type SMTPConfig struct {
+	Host     string
+	Port     int
+	User     string
+	Password string
+	From     string
+}
+
+// MustSMTPConfig reads SMTP credentials from the environment and panics if any
+// required variable is unset or invalid. Call once at startup.
+//
+//	SMTP_HOST     — relay hostname (e.g. smtp.sendgrid.net)
+//	SMTP_PORT     — relay port    (e.g. 587 for STARTTLS)
+//	SMTP_USER     — auth username
+//	SMTP_PASSWORD — auth password
+//	SMTP_FROM     — envelope From address (e.g. noreply@base_go_lang.io)
+func MustSMTPConfig() SMTPConfig {
+	host := os.Getenv("SMTP_HOST")
+	if host == "" {
+		panic("SMTP_HOST environment variable is required but not set")
+	}
+	portStr := os.Getenv("SMTP_PORT")
+	if portStr == "" {
+		panic("SMTP_PORT environment variable is required but not set")
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port <= 0 {
+		panic("SMTP_PORT must be a positive integer")
+	}
+	user := os.Getenv("SMTP_USER")
+	if user == "" {
+		panic("SMTP_USER environment variable is required but not set")
+	}
+	password := os.Getenv("SMTP_PASSWORD")
+	if password == "" {
+		panic("SMTP_PASSWORD environment variable is required but not set")
+	}
+	from := os.Getenv("SMTP_FROM")
+	if from == "" {
+		panic("SMTP_FROM environment variable is required but not set")
+	}
+	return SMTPConfig{
+		Host:     host,
+		Port:     port,
+		User:     user,
+		Password: password,
+		From:     from,
+	}
 }
 
 // Load reads the .env file (if present) then parses all environment variables

@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // ── fakes ─────────────────────────────────────────────────────────────────────
@@ -53,15 +54,27 @@ func (f *fakeUserRepo) UpdateLoginSuccess(_ context.Context, _ uuid.UUID) error 
 func (f *fakeUserRepo) IncrementFailedLoginAttempts(_ context.Context, _ uuid.UUID) error {
 	return nil
 }
+func (f *fakeUserRepo) UpdatePasswordHash(_ context.Context, _ uuid.UUID, _ string) error {
+	return nil
+}
+func (f *fakeUserRepo) VerifyUserEmail(_ context.Context, _ uuid.UUID) error { return nil }
 
 type fakeUserTokenRepo struct {
 	createErr error
+	token     *models.UserToken
+	getErr    error
 }
 
 func (f *fakeUserTokenRepo) CreateUserToken(_ context.Context, _ *models.UserToken) error {
 	return f.createErr
 }
 func (f *fakeUserTokenRepo) GetUserTokenByHash(_ context.Context, _ string) (*models.UserToken, error) {
+	if f.getErr != nil {
+		return nil, f.getErr
+	}
+	if f.token != nil {
+		return f.token, nil
+	}
 	return nil, repository.ErrUserTokenNotFound
 }
 func (f *fakeUserTokenRepo) MarkUserTokenUsed(_ context.Context, _ uuid.UUID) error { return nil }
@@ -70,7 +83,7 @@ func (f *fakeUserTokenRepo) DeleteExpiredUserTokens(_ context.Context) error    
 // ── helpers ───────────────────────────────────────────────────────────────────
 
 func newUserService(ur *fakeUserRepo, tr *fakeUserTokenRepo) service.UserService {
-	return service.NewUserService(ur, tr)
+	return service.NewUserService(ur, tr, &fakeEmailService{})
 }
 
 func sampleUser() *models.User {
@@ -140,7 +153,7 @@ func TestUserService_CreateUser_EmailConflict(t *testing.T) {
 	assert.ErrorIs(t, err, repository.ErrEmailAlreadyExists)
 }
 
-func TestUserService_CreateUser_TokenFailureIsNonFatal(t *testing.T) {
+func TestUserService_CreateUser_TokenFailureRollsBack(t *testing.T) {
 	svc := newUserService(&fakeUserRepo{}, &fakeUserTokenRepo{createErr: assert.AnError})
 
 	resp, err := svc.CreateUser(context.Background(), &params.CreateUserRequest{
@@ -151,10 +164,23 @@ func TestUserService_CreateUser_TokenFailureIsNonFatal(t *testing.T) {
 		UserType:  "user",
 	})
 
-	// User creation succeeds even when token generation fails.
-	require.NoError(t, err)
-	require.NotNil(t, resp)
-	assert.Empty(t, resp.VerificationToken)
+	require.Error(t, err)
+	assert.Nil(t, resp)
+}
+
+func TestUserService_CreateUser_EmailFailureRollsBack(t *testing.T) {
+	svc := service.NewUserService(&fakeUserRepo{}, &fakeUserTokenRepo{}, &fakeEmailService{sendErr: assert.AnError})
+
+	resp, err := svc.CreateUser(context.Background(), &params.CreateUserRequest{
+		FirstName: "Jane",
+		LastName:  "Doe",
+		Email:     "jane@example.com",
+		Password:  "Secret1!",
+		UserType:  "user",
+	})
+
+	require.Error(t, err)
+	assert.Nil(t, resp)
 }
 
 // ── GetUser ───────────────────────────────────────────────────────────────────
@@ -282,4 +308,131 @@ func TestUserService_DeleteUser_InvalidUUID(t *testing.T) {
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, repository.ErrUserNotFound)
+}
+
+// ── Auth-flow operations ─────────────────────────────────────────────────────
+
+func userWithPassword(t *testing.T, raw string) *models.User {
+	t.Helper()
+	h, err := bcrypt.GenerateFromPassword([]byte(raw), 4)
+	require.NoError(t, err)
+	u := sampleUser()
+	u.PasswordHash = string(h)
+	return u
+}
+
+func TestUserService_GetUserByEmail_Success(t *testing.T) {
+	u := sampleUser()
+	svc := newUserService(&fakeUserRepo{getByEmail: u}, &fakeUserTokenRepo{})
+
+	resp, err := svc.GetUserByEmail(context.Background(), u.Email)
+
+	require.NoError(t, err)
+	assert.Equal(t, u.Email, resp.Email)
+}
+
+func TestUserService_GetUserByEmail_NotFound(t *testing.T) {
+	svc := newUserService(&fakeUserRepo{getEmailErr: repository.ErrUserNotFound}, &fakeUserTokenRepo{})
+
+	_, err := svc.GetUserByEmail(context.Background(), "ghost@example.com")
+
+	require.ErrorIs(t, err, repository.ErrUserNotFound)
+}
+
+func TestUserService_ValidateCredentials_Success(t *testing.T) {
+	u := userWithPassword(t, "Secret1!")
+	svc := newUserService(&fakeUserRepo{getByEmail: u}, &fakeUserTokenRepo{})
+
+	uid, err := svc.ValidateCredentials(context.Background(), u.Email, "Secret1!")
+
+	require.NoError(t, err)
+	assert.Equal(t, u.ID, uid)
+}
+
+func TestUserService_ValidateCredentials_WrongPassword(t *testing.T) {
+	u := userWithPassword(t, "Secret1!")
+	svc := newUserService(&fakeUserRepo{getByEmail: u}, &fakeUserTokenRepo{})
+
+	_, err := svc.ValidateCredentials(context.Background(), u.Email, "Wrong!")
+
+	require.ErrorIs(t, err, service.ErrInvalidPassword)
+}
+
+func TestUserService_ValidateCredentials_UserNotFound(t *testing.T) {
+	svc := newUserService(&fakeUserRepo{getEmailErr: repository.ErrUserNotFound}, &fakeUserTokenRepo{})
+
+	_, err := svc.ValidateCredentials(context.Background(), "ghost@e.com", "any")
+
+	require.ErrorIs(t, err, service.ErrInvalidPassword)
+}
+
+func TestUserService_ValidateCredentials_Inactive(t *testing.T) {
+	u := userWithPassword(t, "Secret1!")
+	u.Status = "inactive"
+	svc := newUserService(&fakeUserRepo{getByEmail: u}, &fakeUserTokenRepo{})
+
+	_, err := svc.ValidateCredentials(context.Background(), u.Email, "Secret1!")
+
+	require.ErrorIs(t, err, service.ErrUserDeactivated)
+}
+
+func TestUserService_ValidateCredentials_Locked(t *testing.T) {
+	u := userWithPassword(t, "Secret1!")
+	future := time.Now().Add(time.Hour)
+	u.LockedUntil = &future
+	svc := newUserService(&fakeUserRepo{getByEmail: u}, &fakeUserTokenRepo{})
+
+	_, err := svc.ValidateCredentials(context.Background(), u.Email, "Secret1!")
+
+	require.ErrorIs(t, err, service.ErrUserTempLocked)
+}
+
+func TestUserService_VerifyPassword_Success(t *testing.T) {
+	u := userWithPassword(t, "Secret1!")
+	svc := newUserService(&fakeUserRepo{user: u}, &fakeUserTokenRepo{})
+
+	err := svc.VerifyPassword(context.Background(), u.ID, "Secret1!")
+
+	require.NoError(t, err)
+}
+
+func TestUserService_VerifyPassword_Wrong(t *testing.T) {
+	u := userWithPassword(t, "Secret1!")
+	svc := newUserService(&fakeUserRepo{user: u}, &fakeUserTokenRepo{})
+
+	err := svc.VerifyPassword(context.Background(), u.ID, "Wrong!")
+
+	require.ErrorIs(t, err, service.ErrInvalidPassword)
+}
+
+func TestUserService_VerifyPassword_UserNotFound(t *testing.T) {
+	svc := newUserService(&fakeUserRepo{getByIDErr: repository.ErrUserNotFound}, &fakeUserTokenRepo{})
+
+	err := svc.VerifyPassword(context.Background(), uuid.New(), "x")
+
+	require.ErrorIs(t, err, repository.ErrUserNotFound)
+}
+
+func TestUserService_UpdatePassword_Success(t *testing.T) {
+	svc := newUserService(&fakeUserRepo{}, &fakeUserTokenRepo{})
+
+	err := svc.UpdatePassword(context.Background(), uuid.New(), "NewSecret1!")
+
+	require.NoError(t, err)
+}
+
+func TestUserService_MarkEmailVerified_Success(t *testing.T) {
+	svc := newUserService(&fakeUserRepo{}, &fakeUserTokenRepo{})
+
+	err := svc.MarkEmailVerified(context.Background(), uuid.New())
+
+	require.NoError(t, err)
+}
+
+func TestUserService_RecordSuccessfulLogin_Success(t *testing.T) {
+	svc := newUserService(&fakeUserRepo{}, &fakeUserTokenRepo{})
+
+	err := svc.RecordSuccessfulLogin(context.Background(), uuid.New())
+
+	require.NoError(t, err)
 }

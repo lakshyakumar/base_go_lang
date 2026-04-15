@@ -20,11 +20,12 @@ const bcryptCost = 12
 type userServiceImpl struct {
 	repo      repository.UserRepo
 	tokenRepo repository.UserTokenRepo
+	emailSvc  EmailService
 }
 
 // NewUserService returns a UserService backed by the given repositories.
-func NewUserService(repo repository.UserRepo, tokenRepo repository.UserTokenRepo) UserService {
-	return &userServiceImpl{repo: repo, tokenRepo: tokenRepo}
+func NewUserService(repo repository.UserRepo, tokenRepo repository.UserTokenRepo, emailSvc EmailService) UserService {
+	return &userServiceImpl{repo: repo, tokenRepo: tokenRepo, emailSvc: emailSvc}
 }
 
 // Name satisfies InitializableService.
@@ -71,11 +72,20 @@ func (s *userServiceImpl) CreateUser(ctx context.Context, req *params.CreateUser
 	}
 
 	// Generate email verification token (30-minute expiry).
-	// TODO: deliver via email — mailing service pending.
-	rawToken, tokenErr := s.issueVerificationToken(ctx, u.ID, 30)
-	if tokenErr != nil {
-		logger.Log.Warnf("userServiceImpl -> CreateUser: verification token generation failed for %s: %v", u.ID, tokenErr)
-		rawToken = "" // non-fatal: user is created; token can be re-requested
+	rawToken, err := s.issueVerificationToken(ctx, u.ID, 30)
+	if err != nil {
+		logger.Log.Errorf("userServiceImpl -> CreateUser: verification token generation failed for %s: %v", u.ID, err)
+		return nil, fmt.Errorf("userServiceImpl -> CreateUser: %w", err)
+	}
+
+	// Send verification email — if delivery fails, the user must not persist.
+	if err := s.emailSvc.SendEmailVerificationEmail(ctx, u.Email, rawToken); err != nil {
+		logger.Log.Errorf("userServiceImpl -> CreateUser: verification email send failed for %s: %v", u.ID, err)
+		// Roll back: remove the user that was just created.
+		if delErr := s.repo.SoftDeleteUser(ctx, u.ID); delErr != nil {
+			logger.Log.Errorf("userServiceImpl -> CreateUser: rollback soft-delete failed for %s: %v", u.ID, delErr)
+		}
+		return nil, fmt.Errorf("userServiceImpl -> CreateUser: failed to send verification email: %w", err)
 	}
 
 	logger.Log.Infof("userServiceImpl -> CreateUser: user %s created", u.ID)
@@ -175,6 +185,98 @@ func (s *userServiceImpl) DeleteUser(ctx context.Context, id string) error {
 		return fmt.Errorf("userServiceImpl -> DeleteUser: %w", err)
 	}
 	logger.Log.Infof("userServiceImpl -> DeleteUser: user %s soft-deleted", uid)
+	return nil
+}
+
+// ── Auth-flow operations ──────────────────────────────────────────────────────
+
+func (s *userServiceImpl) GetUserByEmail(ctx context.Context, email string) (*params.UserResponse, error) {
+	u, err := s.repo.GetUserByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return nil, err
+		}
+		logger.Log.Errorf("userServiceImpl -> GetUserByEmail: %v", err)
+		return nil, fmt.Errorf("userServiceImpl -> GetUserByEmail: %w", err)
+	}
+	resp := mapUserToResponse(u)
+	return &resp, nil
+}
+
+func (s *userServiceImpl) ValidateCredentials(ctx context.Context, email, password string) (uuid.UUID, error) {
+	u, err := s.repo.GetUserByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return uuid.Nil, ErrInvalidPassword
+		}
+		logger.Log.Errorf("userServiceImpl -> ValidateCredentials: lookup failed: %v", err)
+		return uuid.Nil, fmt.Errorf("userServiceImpl -> ValidateCredentials: %w", err)
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
+		_ = s.repo.IncrementFailedLoginAttempts(ctx, u.ID)
+		return uuid.Nil, ErrInvalidPassword
+	}
+
+	if u.Status != "active" {
+		return uuid.Nil, ErrUserDeactivated
+	}
+	if u.LockedUntil != nil && time.Now().Before(*u.LockedUntil) {
+		return uuid.Nil, ErrUserTempLocked
+	}
+
+	return u.ID, nil
+}
+
+func (s *userServiceImpl) VerifyPassword(ctx context.Context, userID uuid.UUID, password string) error {
+	u, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return err
+		}
+		logger.Log.Errorf("userServiceImpl -> VerifyPassword: %v", err)
+		return fmt.Errorf("userServiceImpl -> VerifyPassword: %w", err)
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
+		return ErrInvalidPassword
+	}
+	return nil
+}
+
+func (s *userServiceImpl) UpdatePassword(ctx context.Context, userID uuid.UUID, newPassword string) error {
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcryptCost)
+	if err != nil {
+		logger.Log.Errorf("userServiceImpl -> UpdatePassword: bcrypt failed: %v", err)
+		return fmt.Errorf("userServiceImpl -> UpdatePassword: %w", err)
+	}
+	if err := s.repo.UpdatePasswordHash(ctx, userID, string(hash)); err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return err
+		}
+		logger.Log.Errorf("userServiceImpl -> UpdatePassword: %v", err)
+		return fmt.Errorf("userServiceImpl -> UpdatePassword: %w", err)
+	}
+	logger.Log.Infof("userServiceImpl -> UpdatePassword: password updated for user %s", userID)
+	return nil
+}
+
+func (s *userServiceImpl) MarkEmailVerified(ctx context.Context, userID uuid.UUID) error {
+	if err := s.repo.VerifyUserEmail(ctx, userID); err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return err
+		}
+		logger.Log.Errorf("userServiceImpl -> MarkEmailVerified: %v", err)
+		return fmt.Errorf("userServiceImpl -> MarkEmailVerified: %w", err)
+	}
+	logger.Log.Infof("userServiceImpl -> MarkEmailVerified: email verified for user %s", userID)
+	return nil
+}
+
+func (s *userServiceImpl) RecordSuccessfulLogin(ctx context.Context, userID uuid.UUID) error {
+	if err := s.repo.UpdateLoginSuccess(ctx, userID); err != nil {
+		logger.Log.Errorf("userServiceImpl -> RecordSuccessfulLogin: %v", err)
+		return fmt.Errorf("userServiceImpl -> RecordSuccessfulLogin: %w", err)
+	}
 	return nil
 }
 

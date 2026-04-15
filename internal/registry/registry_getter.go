@@ -1,7 +1,10 @@
 package registry
 
 import (
+	"net/http"
+
 	"github.com/base_go_lang/backend/internal/api/handlers"
+	"github.com/base_go_lang/backend/internal/api/middlewares"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -28,4 +31,19 @@ func (r *Registry) GetUserHandler() *handlers.UserHandler {
 // GetAuthHandler returns the initialised AuthHandler.
 func (r *Registry) GetAuthHandler() *handlers.AuthHandler {
 	return r.authHandler
+}
+
+// GetAuthMiddleware returns the JWT auth middleware wired to the auth service.
+func (r *Registry) GetAuthMiddleware() func(http.Handler) http.Handler {
+	return r.authMiddleware
+}
+
+// GetGlobalLimiter returns the global per-IP rate limiter.
+func (r *Registry) GetGlobalLimiter() *middlewares.RateLimiter {
+	return r.globalLimiter
+}
+
+// GetAuthLimiter returns the stricter per-IP rate limiter for auth endpoints.
+func (r *Registry) GetAuthLimiter() *middlewares.RateLimiter {
+	return r.authLimiter
 }

@@ -208,6 +208,13 @@ pre-commit:
 	  else echo "SKIP golangci-lint (not installed)"; fi; \
 	fi
 	@echo ""
+	@echo "--- swagger ---"
+	@if command -v swag >/dev/null 2>&1; then \
+	  swag init -g cmd/server/main.go -o docs --parseDependency --parseInternal -q && echo "PASS swagger docs regenerated"; \
+	elif [ -f "$(HOME)/go/bin/swag" ]; then \
+	  $(HOME)/go/bin/swag init -g cmd/server/main.go -o docs --parseDependency --parseInternal -q && echo "PASS swagger docs regenerated"; \
+	else echo "SKIP swagger (swag not installed)"; fi
+	@echo ""
 	@echo "--- tests ---"
 	@if [ "$(SKIP_TESTS)" = "1" ]; then \
 	  echo "SKIP tests (SKIP_TESTS=1)"; \
